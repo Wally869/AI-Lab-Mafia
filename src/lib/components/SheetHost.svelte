@@ -1,11 +1,13 @@
 <script lang="ts">
   import { fade, fly } from 'svelte/transition';
   import type { GameController } from '../controller.svelte';
-  import { OP_COOLDOWNS, TIERS } from '../game/constants';
+  import { OP_COOLDOWNS, REVENGE_POINTS, TIERS, ECON } from '../game/constants';
   import { EVENTS, optionLabel } from '../game/events';
-  import { settlementPreview, tierIndex } from '../game/helpers';
+  import { mood } from '../game/rivalry';
+  import { opInfluenceCost, settlementPreview, tierIndex } from '../game/helpers';
   import { canRunOp } from '../game/sim';
   import { OP_META, opCostLabel, opHeatLabel, pickable } from '../opmeta';
+  import PerkPicker from './PerkPicker.svelte';
   import { act, ui } from '../ui.svelte';
 
   let { g }: { g: GameController } = $props();
@@ -16,6 +18,11 @@
     if (sh?.kind !== 'target') return null;
     return OP_META.find((o) => o.key === sh.op) ?? null;
   });
+
+  // Bids are priced per target, so the general check (current target) does not apply.
+  const affordable = $derived(
+    !g.state.ended && g.state.cooldowns.acq === 0 && g.state.influence >= opInfluenceCost(g.state, 'acq'),
+  );
 
   // Rivals with their original index (setTarget is index-based), alive first by share.
   const rivals = $derived(
@@ -73,19 +80,20 @@
     {:else if ui.sheet.kind === 'target' && targetOp}
       <h3>{targetOp.name} — pick a target</h3>
       <div class="sheet-sub">
-        costs <b class="good">{opCostLabel(g.state, targetOp.key).text}</b>
+        costs {targetOp.key === 'acq' ? 'from ' : ''}<b class="good">{opCostLabel(g.state, targetOp.key).text}</b>
         {#if targetOp.heat !== undefined}· {opHeatLabel(g.state, targetOp.heat)}{/if}
         · {OP_COOLDOWNS[targetOp.key]}s cooldown — {targetOp.sub}
       </div>
       {#each rivals as { r, i } (r.name)}
         {#if r.share > 0.05}
-          {@const ok = canRunOp(g.state, targetOp.key) && pickable(targetOp.key, r)}
-          <div class="target-row" title="{r.trait} — retaliates {Math.round(r.retaliation * 100)}% of the time, defense ×{r.defense}">
+          {@const ok = (targetOp.key === 'acq' ? affordable : canRunOp(g.state, targetOp.key)) && pickable(g.state, targetOp.key, r)}
+          <div class="target-row" title="{r.trait} — temper {Math.round(r.retaliation * 100)}%, defense ×{r.defense}">
             <div class="target-body">
               <div class="target-name">{r.name}</div>
               <div class="target-sub">
-                {r.share.toFixed(1)}% share · AGI {Math.floor(r.agi)}% · {r.trait}{r.share === topShare ? ' — front-runner' : ''}
+                {r.share.toFixed(1)}% share · AGI {Math.floor(r.agi)}% · {r.trait}, {mood(r)}{r.share === topShare ? ' — front-runner' : ''}
                 {#if targetOp.key === 'sab' && r.agi < 8}<span class="why"> · AGI too low to sabotage</span>{/if}
+                {#if targetOp.key === 'acq'}<br />{opCostLabel(g.state, 'acq', r).text}{#if g.state.share < ECON.acqShareGate}<span class="why"> · you need {ECON.acqShareGate}% share</span>{:else if r.share >= g.state.share}<span class="why"> · bigger than you</span>{/if}{/if}
               </div>
               <div class="target-bar"><i style:width="{Math.min(100, r.share)}%" style:background={r.color}></i></div>
             </div>
@@ -124,11 +132,15 @@
         Sell company · bank +{settlementPreview(g.state, 'sale')} founder pts
       </button>
       <div class="sheet-sub" style="margin-top:10px;text-align:center">
-        Cash out for prestige and start a fresh, faster run. Founder points carry over and boost every future company.
+        Bank the points now, or risk it: a loss pays only a quarter of this, a win pays +50 to +100 on top.
       </div>
+      <PerkPicker {g} />
       <div class="tier-note">
-        Tiers: <b>0</b> garage · <b>25</b> angel · <b>70</b> VC darling · <b>140</b> unicorn · <b>240</b> serial founder.<br />
-        Founder points persist in your browser. Selling is winning, just smaller.
+        Won: {g.meta.record.agi} AGI · {g.meta.record.consolidation} monopoly · {g.meta.record.sale} sold · {g.meta.record.loss} lost
+        {#if g.meta.record.bestWin !== null}· best win {Math.floor(g.meta.record.bestWin / 60)}:{String(g.meta.record.bestWin % 60).padStart(2, '0')}{/if}<br />
+        {#if g.meta.nemesis}Nemesis: <b class="bad">{g.meta.nemesis}</b>. Win by AGI or monopoly for +{REVENGE_POINTS} points.<br />{/if}
+        Tiers: {#each TIERS as t, i (t.min)}{i > 0 ? ' · ' : ''}<b>{t.min}</b> {t.name}{/each}<br />
+        Higher tiers give perk slots and a better start, but rivals move faster.
       </div>
     {:else if ui.sheet.kind === 'settings'}
       <h3>Settings</h3>

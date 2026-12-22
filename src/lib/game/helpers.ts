@@ -1,5 +1,5 @@
-import { ECON, GENS, POINTS_MULT_CAP, POINTS_MULT_DIVISOR, TIERS } from './constants';
-import type { GameState, OutcomeKind } from './types';
+import { ECON, GENS, OP_INFLUENCE_COSTS, PERK, PLAYER_START_SHARE, TIERS } from './constants';
+import type { GameState, OpKey, OutcomeKind, PerkKey, Rival } from './types';
 
 export function tierIndex(points: number): number {
   let idx = 0;
@@ -9,8 +9,26 @@ export function tierIndex(points: number): number {
   return idx;
 }
 
-export function pointsMult(points: number): number {
-  return Math.min(POINTS_MULT_CAP, 1 + points / POINTS_MULT_DIVISOR);
+export const hasPerk = (s: GameState, key: PerkKey): boolean => s.perks.includes(key);
+
+/** Influence price of an op after perks. */
+export function opInfluenceCost(s: GameState, key: Exclude<OpKey, 'pr'>): number {
+  const hardened =
+    key === 'sab' ? Math.pow(ECON.sabotageCostGrowth, s.sabUses)
+    : key === 'poach' ? Math.pow(ECON.poachCostGrowth, s.poachUses)
+    : 1;
+  return Math.ceil(OP_INFLUENCE_COSTS[key] * hardened * (hasPerk(s, 'fixer') ? PERK.fixerCost : 1));
+}
+
+/** Rival AGI speed. Tracks the player's own generation, so a lead is contested. */
+export function rivalPace(s: GameState): number {
+  return s.league * (1 + (s.gen - 1) * ECON.rivalPacePerGen) * (s.agiProgress !== null ? 1.25 : 1);
+}
+
+/** The player's position on the same 0-100 AGI scale as rivals. The final run is the last 40. */
+export function playerAgi(s: GameState): number {
+  if (s.agiProgress !== null) return 60 + s.agiProgress * 0.4;
+  return (s.gen - 1) * 20 + (s.training ? (s.training.done / s.training.total) * 20 : 0);
 }
 
 export function totalCompute(s: GameState): number {
@@ -31,7 +49,13 @@ export function shareDemandBonus(s: GameState): number {
 }
 
 export function demand(s: GameState): number {
-  return GENS[s.gen - 1].demand * (1 + shareDemandBonus(s));
+  return GENS[s.gen - 1].demand * (1 + shareDemandBonus(s)) * priceDemandMult(s);
+}
+
+/** Cheap prices bring more usage, costly prices less. */
+export function priceDemandMult(s: GameState): number {
+  const p = s.pricing / 50 - 1;
+  return p < 0 ? 1 - p * (ECON.pricingDemandCheap - 1) : 1 - p * (1 - ECON.pricingDemandCostly);
 }
 
 export function inferenceCapacity(s: GameState): number {
@@ -55,7 +79,7 @@ export function priceMult(s: GameState): number {
 export function pricingShareDrift(s: GameState): number {
   if (s.pricing < 50) {
     if (servedFraction(s) < ECON.pricingServeFloor) return 0;
-    return ((50 - s.pricing) / 50) * ECON.pricingCheapDriftMax;
+    return ((50 - s.pricing) / 50) * ECON.pricingCheapDriftMax * (hasPerk(s, 'dumping') ? PERK.dumpingDrift : 1);
   }
   if (s.pricing > 50) {
     return -((s.pricing - 50) / 50) * ECON.pricingCostlyDriftMax;
@@ -91,11 +115,12 @@ export function influenceRate(s: GameState): number {
   return s.lobbyists * ECON.lobbyistInfluence;
 }
 
+/** Only growth beyond the starting kit counts, so selling a fresh company pays nothing. */
 export function sellValue(s: GameState): number {
   return Math.floor(
-    s.share * 1.5 +
-      (s.gen - 1) * 15 +
-      Math.min(s.cash / 4000, 50) +
+    Math.max(0, s.share - PLAYER_START_SHARE) * 1.5 +
+      (s.gen - s.startGen) * 15 +
+      Math.min(Math.max(0, s.cash - s.startCash) / 4000, 50) +
       (s.agiProgress ?? 0) * 0.3,
   );
 }
@@ -113,7 +138,7 @@ export function settlementPreview(s: GameState, kind: OutcomeKind): number {
     case 'sale':
       return sellValue(s);
     case 'loss':
-      return Math.floor(sellValue(s) * 0.5);
+      return Math.floor(sellValue(s) * ECON.lossPayout);
   }
 }
 
@@ -133,18 +158,20 @@ export function currentTarget(s: GameState) {
   return a.reduce((x, y) => (x.share > y.share ? x : y));
 }
 
-export function weakestRival(s: GameState) {
-  const a = aliveRivals(s);
-  if (a.length === 0) return null;
-  return a.reduce((x, y) => (x.share < y.share ? x : y));
+/** A takeover needs credibility (share gate) and a target smaller than you. */
+export function canAcquire(s: GameState, r: Rival): boolean {
+  return r.share > 0.05 && s.share >= ECON.acqShareGate && r.share < s.share;
 }
 
-export function acquisitionCost(s: GameState): number {
-  const w = weakestRival(s);
-  if (!w) return 0;
+/** Opening price of a takeover bid. */
+export function acquisitionCost(s: GameState, r: Rival): number {
   // Floor stops dying rivals from being free; 2^n is the antitrust premium.
   return Math.floor(
-    Math.max(w.share, ECON.acqCostShareFloor) * w.defense * 1100 * Math.pow(2, s.acquisitions),
+    Math.max(r.share, ECON.acqCostShareFloor) *
+      r.defense *
+      ECON.acqCostPerPoint *
+      Math.pow(2, s.acquisitions) *
+      (hasPerk(s, 'raider') ? PERK.raiderPrice : 1),
   );
 }
 

@@ -2,6 +2,9 @@
   import { fade } from 'svelte/transition';
   import type { GameController } from '../controller.svelte';
 
+  import { perkSlots } from '../game/meta';
+  import PerkPicker from './PerkPicker.svelte';
+
   let { g }: { g: GameController } = $props();
 
   let copied = $state(false);
@@ -44,6 +47,8 @@
       <div class="headline">{HEADLINES[o.kind]}</div>
       <p>{o.text}</p>
       <div class="end-points num">+{o.gained} founder pts</div>
+      {#if o.byRival}<p class="nemesis-note">{o.byRival} won. They will remember you next run, and so will you.</p>{/if}
+      {#if perkSlots(g.meta.points) > 0}<PerkPicker {g} />{/if}
       <div class="actions">
         <button class="btn full" onclick={g.restart}>Found a new company</button>
         <button class="btn sm" onclick={copyResult}>{copied ? 'Copied!' : 'Copy result'}</button>

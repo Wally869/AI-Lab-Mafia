@@ -1,0 +1,188 @@
+/** Headless players for balance checks. Seeded, so results are repeatable. */
+import { AGI_RUN, BUILDINGS, PLOTS, STRUCTURAL, TIERS, TRAIN_RUNS } from '../src/lib/game/constants';
+import { acquisitionCost, canAcquire, demand, effectiveCompute, netCashFlow, prCost, revenue, totalCompute, opInfluenceCost } from '../src/lib/game/helpers';
+import { newMeta } from '../src/lib/game/meta';
+import { blockCost, blockPlot, canRaise, raiseBid, strikeFirst, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { answerPrompt, buyBuilding, buyScience, buyStructural, createGame, resolveEvent, runOp, sellCompany, startTraining, tick } from '../src/lib/game/sim';
+import type { GameState, OpKey, PerkKey } from '../src/lib/game/types';
+
+let seed = 1;
+Math.random = () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+export const setSeed = (n: number) => { seed = n * 7919 + 13; };
+
+export interface Policy {
+  /** Prompts answered per second, and for how long. */
+  cps: number; clickUntil: number;
+  researchers: number; lobbyists: number;
+  /** Compute bought relative to demand. */
+  over: number;
+  price: number;
+  ops: OpKey[];
+  sabAt: number; bribeAt: number; heatCap: number;
+  opsec: boolean; capture: boolean; cartel: boolean; papers: boolean; train: boolean;
+  optimize: number; blitzFrac: number;
+  defend: 'ignore' | 'block' | 'strike';
+  perks: PerkKey[];
+}
+
+export const BASE: Policy = {
+  cps: 3, clickUntil: 120, researchers: 4, lobbyists: 5, over: 1.5, price: 50, ops: ['sab'], sabAt: 60, bribeAt: 50, heatCap: 60,
+  opsec: true, capture: true, cartel: true, papers: true, train: true, optimize: 6, blitzFrac: 0.15, defend: 'block', perks: [],
+};
+
+export function play(points: number, p: Policy, sd: number, opts: { maxT?: number; sellAt?: number; tweak?: (s: GameState) => void } = {}): GameState {
+  setSeed(sd);
+  const s = createGame({ ...newMeta(), points, labName: 'bot', perks: p.perks });
+  opts.tweak?.(s);
+  while (!s.ended && s.ticks < (opts.maxT ?? 2400)) {
+    tick(s);
+    if (s.ended) break;
+    act(s, p);
+    if (opts.sellAt !== undefined && s.ticks >= opts.sellAt && !s.ended) sellCompany(s);
+  }
+  return s;
+}
+
+function act(s: GameState, p: Policy): void {
+  if (s.event) {
+    const ok = [s.influence >= 15, s.cash > 3 * (800 + revenue(s) * 12), s.cash > 5400, s.cash > 3600, s.cash > 7500][s.event.index] ?? false;
+    resolveEvent(s, ok ? 0 : 1);
+  }
+  if (s.ticks < p.clickUntil) for (let i = 0; i < p.cps; i++) answerPrompt(s);
+
+  // React like a person: not in the first two seconds of a warning.
+  if (s.plot && s.plot.total - s.plot.secondsLeft >= 2 && p.defend !== 'ignore') {
+    if (p.defend === 'strike' && s.influence >= PLOTS.strikeCost + (s.plot.known ? 0 : PLOTS.traceCost)) {
+      tracePlot(s);
+      strikeFirst(s, s.plot.actor);
+    } else {
+      const c = blockCost(s, s.plot);
+      if (s.cash > c.cash * 1.5 && s.influence >= c.influence && !(s.plot.kind === 'headhunt' && s.research < 100)) blockPlot(s);
+    }
+  }
+  if (s.takeover?.bidder != null) {
+    if (canRaise(s)) raiseBid(s);
+    else if (s.takeover.secondsLeft <= 1) walkAway(s);
+  }
+  if (s.ended) return;
+
+  const spec = s.gen < 4 ? TRAIN_RUNS[s.gen]! : AGI_RUN;
+  const busy = s.training !== null || s.agiProgress !== null;
+  if (p.train && !busy && (s.gen < 4 || ((!p.opsec || s.opsec) && s.heat < 45))) startTraining(s);
+  if (Math.round((s.computeMult - 1) * 10) < p.optimize && s.scienceCosts[0] < spec.research * 0.5) buyScience(s, 0);
+  if (p.papers && s.research > s.scienceCosts[1] * 3) buyScience(s, 1);
+  const saving = p.train && !busy && s.research > spec.research * 0.7 ? spec.cash : 0;
+
+  for (let k = 0; k < 4; k++) {
+    const free = s.cash - saving - 20;
+    if (free <= 0) break;
+    const staff = (i: number, n: number, lim: number) => n < lim && s.buildings[i].cost < free * 0.5 && netCashFlow(s) > 3;
+    if (staff(4, s.researchers, p.researchers)) { buyBuilding(s, 4); continue; }
+    if (staff(5, s.lobbyists, p.lobbyists)) { buyBuilding(s, 5); continue; }
+    if (totalCompute(s) * s.computeMult >= demand(s) * p.over) break;
+    let best = -1;
+    let unit = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const cost = s.buildings[i].cost * s.hardwareMult;
+      if ((BUILDINGS[i].minGen ?? 0) > s.gen || cost > Math.max(free, revenue(s) * 30)) continue;
+      if (cost / BUILDINGS[i].amount < unit) { unit = cost / BUILDINGS[i].amount; best = i; }
+    }
+    if (best < 0 || s.buildings[best].cost * s.hardwareMult > free) break;
+    buyBuilding(s, best);
+  }
+
+  s.pricing = p.price;
+  s.alloc = Math.min(100, Math.ceil((demand(s) / Math.max(effectiveCompute(s), 0.01)) * 100));
+
+  if (p.opsec && s.gen >= 3) buyStructural(s, 'opsec');
+  if (p.capture) buyStructural(s, 'capture');
+  if (p.cartel) buyStructural(s, 'cartel');
+  const reserve = p.opsec && !s.opsec && s.gen >= 3 ? STRUCTURAL.opsec.influence : 0;
+  if (s.heat >= p.bribeAt) runOp(s, 'bribe');
+  if (s.ended) return;
+
+  const live = s.rivals.map((r, i) => ({ r, i })).filter((x) => x.r.share > 0.05);
+  if (live.length === 0) return;
+  const lead = live.reduce((a, b) => (b.r.agi > a.r.agi ? b : a));
+  const big = live.reduce((a, b) => (b.r.share > a.r.share ? b : a));
+  if (p.ops.includes('sab') && lead.r.agi >= p.sabAt && s.heat < 82) { s.targetIdx = lead.i; runOp(s, 'sab'); }
+  if (big.r.share > 50) { s.targetIdx = big.i; runOp(s, 'smear'); }
+  for (const o of p.ops) {
+    if (s.ended || s.heat > p.heatCap) return;
+    if (o === 'sab') continue;
+    if (o === 'pr') { if (prCost(s) < s.cash * p.blitzFrac) runOp(s, 'pr'); continue; }
+    if (s.influence < reserve + opInfluenceCost(s, o)) continue;
+    if (o === 'acq') {
+      const t = live.filter((x) => canAcquire(s, x.r)).sort((a, b) => acquisitionCost(s, a.r) - acquisitionCost(s, b.r))[0];
+      if (!t) continue;
+      s.targetIdx = t.i;
+    } else s.targetIdx = o === 'spy' ? lead.i : big.i;
+    runOp(s, o);
+  }
+}
+
+export interface Stats { win: number; points: number; minutes: number; winMinutes: number | null; ends: Record<string, number> }
+
+export function measure(points: number, p: Policy, n: number, opts: Parameters<typeof play>[3] = {}, from = 0): Stats {
+  const ends: Record<string, number> = {};
+  const wins: number[] = [];
+  let pts = 0;
+  let ticks = 0;
+  for (let i = 0; i < n; i++) {
+    const s = play(points, p, from + i, opts);
+    const o = s.outcome;
+    const key = !o ? 'timeout' : o.kind !== 'loss' ? o.kind : /Heat/.test(o.text) ? 'raid' : /Bankrupt/.test(o.text) ? 'broke' : /AGI/.test(o.text) ? 'rivalAGI' : 'rivalMonopoly';
+    ends[key] = (ends[key] ?? 0) + 1;
+    pts += o?.gained ?? 0;
+    ticks += s.ticks;
+    if (o?.kind === 'agi' || o?.kind === 'consolidation') wins.push(s.ticks);
+  }
+  wins.sort((a, b) => a - b);
+  return { win: wins.length / n, points: pts / n, minutes: ticks / n / 60, winMinutes: wins.length ? wins[wins.length >> 1] / 60 : null, ends };
+}
+
+// -- strategy search ---------------------------------------------------------
+
+let q = 1;
+const rnd = () => (q = (q * 48271) % 2147483647) / 2147483647;
+const pick = <T,>(a: T[]): T => a[Math.floor(rnd() * a.length)];
+const PERK_KEYS: PerkKey[] = ['fixer', 'insider', 'raider', 'regulator', 'angel', 'autopilot', 'dreamteam', 'dumping'];
+export const STYLES: Record<string, OpKey[][]> = {
+  science: [[], ['sab'], ['sab', 'spy'], ['spy']],
+  market: [['sab', 'pr'], ['sab', 'pr', 'poach'], ['pr', 'poach', 'smear']],
+  mafia: [['acq'], ['sab', 'acq'], ['sab', 'acq', 'poach'], ['acq', 'pr', 'poach']],
+};
+
+function randomPolicy(slots: number, ops: OpKey[][], fixed: Partial<Policy>): Policy {
+  const perks = [...PERK_KEYS].sort(() => rnd() - 0.5).slice(0, slots);
+  return {
+    cps: 3, clickUntil: pick([60, 120, 180]), researchers: pick([0, 2, 5, 8, 12, 16]), lobbyists: pick([2, 4, 6, 10]), over: pick([1, 1.2, 1.5, 2, 3]),
+    price: pick([0, 25, 50, 75, 100]), ops: pick(ops), sabAt: pick([15, 40, 60, 75]), bribeAt: pick([35, 50, 65, 80]), heatCap: pick([40, 60, 75]),
+    opsec: pick([true, false]), capture: pick([true, false]), cartel: pick([true, false]), papers: pick([true, false]), train: true,
+    optimize: pick([0, 3, 6, 9]), blitzFrac: pick([0.1, 0.3, 0.6]), defend: pick(['ignore', 'block', 'block', 'strike']), perks, ...fixed,
+  };
+}
+
+/** Evolve a strong policy for a tier. An upper bound on decent play, not a proof. */
+export function tune(tier: number, ops: OpKey[][], fixed: Partial<Policy> = {}, size = 1): Policy {
+  q = 4242 + tier;
+  const { min, perkSlots } = TIERS[tier];
+  const score = (p: Policy, n: number) => { const r = measure(min, p, n); return r.win * 1000 + r.points; };
+  let pool = Array.from({ length: Math.round(160 * size) }, () => randomPolicy(perkSlots, ops, fixed)).map((p) => ({ p, v: score(p, 5) }));
+  pool = pool.sort((a, b) => b.v - a.v).slice(0, 12);
+  for (let g = 0; g < 5; g++) {
+    const kids = pool.flatMap(({ p }) => Array.from({ length: Math.round(5 * size) }, () => {
+      const n = randomPolicy(perkSlots, ops, fixed);
+      const c = { ...p } as Record<string, unknown>;
+      for (const [k, v] of Object.entries(n)) if (rnd() < 0.2) c[k] = v;
+      return c as unknown as Policy;
+    }));
+    pool = [...pool.map((x) => x.p), ...kids].map((p) => ({ p, v: score(p, 14) })).sort((a, b) => b.v - a.v).slice(0, 12);
+  }
+  return pool.map(({ p }) => ({ p, v: score(p, 50) })).sort((a, b) => b.v - a.v)[0].p;
+}

@@ -1,43 +1,33 @@
-import { EVENT_TICK_MS, RIVAL_TICK_MS, TICK_MS } from './game/constants';
+import { TICK_MS } from './game/constants';
+import { newMeta, parseMeta, settleRun, togglePerk } from './game/meta';
+import { blockPlot, raiseBid, strikeFirst, tracePlot, walkAway } from './game/rivalry';
 import {
   answerPrompt,
   buyBuilding,
   buyScience,
   buyStructural,
   createGame,
-  maybeSpawnEvent,
   resolveEvent,
   runOp,
   sellCompany,
   startTraining,
-  tickRivals,
-  tickSecond,
+  tick,
 } from './game/sim';
-import type { FounderMeta, GameState, OpKey, StructuralKey } from './game/types';
+import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey } from './game/types';
 
 const STORAGE_KEY = 'ai-lab-mafia.founder';
 const RUN_KEY = 'ai-lab-mafia.run';
 /** Bump when GameState's shape changes so stale saves are discarded. */
-const RUN_VERSION = 1;
-const RUN_SAVE_MS = 5000;
+const RUN_VERSION = 2;
+const RUN_SAVE_SECONDS = 5;
 
 function loadMeta(): FounderMeta {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<FounderMeta>;
-      if (typeof parsed.points === 'number') {
-        return {
-          points: parsed.points,
-          runs: parsed.runs ?? 1,
-          labName: typeof parsed.labName === 'string' ? parsed.labName : '',
-        };
-      }
-    }
+    return parseMeta(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
   } catch {
     // Private mode or corrupted storage: fall through to defaults.
+    return newMeta();
   }
-  return { points: 0, runs: 1, labName: '' };
 }
 
 function saveMeta(meta: FounderMeta): void {
@@ -63,7 +53,11 @@ function loadRun(): GameState | null {
   }
 }
 
+/** Set once a wipe starts, so the pagehide autosave cannot bring the run back. */
+let wiped = false;
+
 function saveRun(state: GameState): void {
+  if (wiped) return;
   try {
     localStorage.setItem(RUN_KEY, JSON.stringify({ v: RUN_VERSION, state }));
   } catch {
@@ -85,6 +79,7 @@ function clearRun(): void {
  * bare path (rather than reloading) so `?reset` can't loop.
  */
 export function resetFounder(): void {
+  wiped = true;
   localStorage.removeItem(STORAGE_KEY);
   localStorage.removeItem(RUN_KEY);
   location.replace(location.pathname);
@@ -96,39 +91,45 @@ export class GameController {
   /** True until the lab is named; also reopenable later as a help panel. */
   showOnboarding = $state(loadMeta().labName === '');
 
-  #timers: ReturnType<typeof setInterval>[] = [];
+  paused = $state(false);
+
+  #timer: ReturnType<typeof setInterval> | undefined;
+  #pauseWhenHidden = (): void => {
+    if (document.hidden && !this.state.ended && !this.showOnboarding) this.paused = true;
+  };
   #persistRun = (): void => {
     if (!this.state.ended) saveRun($state.snapshot(this.state));
   };
 
   start(): void {
     this.stop();
-    this.#timers = [
-      setInterval(() => this.#withSettle(tickSecond), TICK_MS),
-      setInterval(() => this.#withSettle(tickRivals), RIVAL_TICK_MS),
-      setInterval(() => this.#withSettle(maybeSpawnEvent), EVENT_TICK_MS),
-      setInterval(this.#persistRun, RUN_SAVE_MS),
-    ];
+    // One clock for everything, so rivals can never run at a different speed.
+    this.#timer = setInterval(() => {
+      if (this.paused || this.showOnboarding) return;
+      this.#withSettle(tick);
+      if (this.state.ticks % RUN_SAVE_SECONDS === 0) this.#persistRun();
+    }, TICK_MS);
     window.addEventListener('pagehide', this.#persistRun);
+    document.addEventListener('visibilitychange', this.#pauseWhenHidden);
   }
 
   stop(): void {
-    for (const t of this.#timers) clearInterval(t);
-    this.#timers = [];
+    clearInterval(this.#timer);
     window.removeEventListener('pagehide', this.#persistRun);
+    document.removeEventListener('visibilitychange', this.#pauseWhenHidden);
   }
 
-  /** Apply the run's outcome to founder meta exactly once. */
+  togglePause = (): void => {
+    if (!this.state.ended && !this.showOnboarding) this.paused = !this.paused;
+  };
+
+  /** Apply the run's outcome to the founder profile exactly once. */
   #settle(): void {
-    const o = this.state.outcome;
-    if (o && !o.settled) {
-      o.settled = true;
-      this.meta.points += o.gained;
-      this.meta.runs += 1;
-      saveMeta(this.meta);
-      // The run is over: a reload should start fresh, not replay the ending.
-      clearRun();
-    }
+    if (!this.state.outcome || this.state.outcome.settled) return;
+    settleRun(this.meta, this.state);
+    saveMeta(this.meta);
+    // The run is over: a reload should start fresh, not replay the ending.
+    clearRun();
   }
 
   #withSettle(fn: (s: GameState) => void): void {
@@ -144,13 +145,25 @@ export class GameController {
   runOp = (key: OpKey) => this.#withSettle((s) => runOp(s, key));
   buyStructural = (key: StructuralKey) => this.#withSettle((s) => buyStructural(s, key));
   sellCompany = () => this.#withSettle(sellCompany);
+  blockPlot = () => this.#withSettle(blockPlot);
+  tracePlot = () => this.#withSettle(tracePlot);
+  strikeFirst = (suspect: number) => this.#withSettle((s) => strikeFirst(s, suspect));
+  raiseBid = () => this.#withSettle(raiseBid);
+  walkAway = () => this.#withSettle(walkAway);
   resolveEvent = (i: number) => this.#withSettle((s) => resolveEvent(s, i));
   setTarget = (i: number) => {
     this.state.targetIdx = i;
   };
 
+  /** Equip a perk for the next run. */
+  togglePerk = (key: PerkKey): void => {
+    togglePerk(this.meta, key);
+    saveMeta(this.meta);
+  };
+
   restart = (): void => {
     clearRun();
+    this.paused = false;
     this.state = createGame(this.meta);
   };
 
