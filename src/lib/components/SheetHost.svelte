@@ -4,6 +4,7 @@
   import { settlementPreview, tierIndex } from '../game/helpers';
   import { ui } from '../ui.svelte';
   import PerkPicker from './PerkPicker.svelte';
+  import RivalFiles from './RivalFiles.svelte';
   import SettingsPanel from './SettingsPanel.svelte';
   import Sheet from './Sheet.svelte';
 
@@ -43,6 +44,8 @@
       <button class="btn" onclick={() => { g.restart(); close(); }}>Restart</button>
     </div>
   </Sheet>
+{:else if ui.sheet === 'rival' || ui.sheet === 'suspects'}
+  <RivalFiles {g} />
 {:else if ui.sheet === 'log'}
   <Sheet title="Wire taps" onclose={close}>
     <div class="log">{#each g.state.log as entry (entry.id)}<p>{entry.text}</p>{/each}</div>

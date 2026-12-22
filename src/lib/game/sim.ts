@@ -61,6 +61,7 @@ export function createGame(meta: FounderMeta): GameState {
     ...d,
     share: RIVAL_START_SHARES[i],
     agi: 0,
+    caught: [],
     warnedAgi50: false,
     warnedAgi80: false,
     warnedShare45: false,

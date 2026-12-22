@@ -13,12 +13,13 @@ import {
   startTraining,
   tick,
 } from './game/sim';
+import { ui } from './ui.svelte';
 import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey } from './game/types';
 
 const STORAGE_KEY = 'ai-lab-mafia.founder';
 const RUN_KEY = 'ai-lab-mafia.run';
 /** Bump when GameState's shape changes so stale saves are discarded. */
-const RUN_VERSION = 3;
+const RUN_VERSION = 4;
 const RUN_SAVE_SECONDS = 5;
 
 export function loadMeta(): FounderMeta {
@@ -105,7 +106,8 @@ export class GameController {
     this.stop();
     // One clock for everything, so rivals can never run at a different speed.
     this.#timer = setInterval(() => {
-      if (this.paused || this.showOnboarding) return;
+      // Reading a file or changing settings must not cost the player an attack.
+      if (this.paused || this.showOnboarding || ui.sheet !== null) return;
       this.#withSettle(tick);
       if (this.state.ticks % RUN_SAVE_SECONDS === 0) this.#persistRun();
     }, TICK_MS);

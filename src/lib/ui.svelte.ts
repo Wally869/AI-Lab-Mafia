@@ -7,7 +7,7 @@
 /** Narrow screens show one of these at a time. */
 export type Tab = 'rivals' | 'lab';
 
-export type SheetState = 'profile' | 'settings' | 'log' | null;
+export type SheetState = 'profile' | 'settings' | 'log' | 'rival' | 'suspects' | null;
 
 export interface UiSettings {
   /** Accent hue for the oklch terminal color. */

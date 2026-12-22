@@ -3,7 +3,7 @@
   import { advice } from '../advice';
   import { EVENT_SECONDS, PLOTS, TAKEOVER } from '../game/constants';
   import { EVENTS, optionLabel } from '../game/events';
-  import { blockCost, canBlock, canRaise, canStrike, canTrace, mood, plotStakes, raiseCost } from '../game/rivalry';
+  import { blockCost, canBlock, canRaise, canStrike, canTrace, plotStakes, raiseCost } from '../game/rivalry';
   import { PLOT_NAMES } from '../opmeta';
   import { fmt, ui } from '../ui.svelte';
 
@@ -30,7 +30,7 @@
       <h2>{PLOT_NAMES[plot.kind]}<span class="num">{plot.secondsLeft}s</span></h2>
       <p>
         <b>{plotStakes(s, plot)}</b> if it lands.
-        {#if plot.known}{s.rivals[plot.actor].name} is behind it.{:else}Either {plot.suspects.map((i) => `${short(i)} (${mood(s.rivals[i])})`).join(' or ')}.{/if}
+        {#if plot.known}{s.rivals[plot.actor].name} is behind it.{:else}It is {plot.suspects.map((i) => s.rivals[i].name).join(' or ')}. <button class="link" onclick={() => (ui.sheet = 'suspects')}>Compare suspects</button>{/if}
         {#if s.unanswered > 0}<span class="bad">Stronger because you let {s.unanswered} through.</span>{/if}
       </p>
       <div class="sit-actions">

@@ -169,6 +169,16 @@ test('200 bot runs: numbers stay finite and share is conserved', () => {
   }
 });
 
+test('a file only records attacks the player could identify', () => {
+  const s = rich();
+  plot(s, 'leak', 5);
+  blockPlot(s);
+  assert.deepEqual(s.rivals[0].caught, []);
+  plot(s, 'leak', 5);
+  strikeFirst(s, 0);
+  assert.deepEqual(s.rivals[0].caught, ['leak']);
+});
+
 test('ignored attacks embolden rivals until the player pushes back', () => {
   const s = rich();
   plot(s, 'leak', 5);

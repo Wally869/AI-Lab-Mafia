@@ -62,6 +62,8 @@ Mafia puts the opponents first, from top to bottom: status, rivals, situation, y
 - **Situation box:** the only place that asks for a decision. Attacks, events and
   counter-bids appear there with their buttons, one at a time (`needsDecision()`).
 - **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
+- **Rival files:** a popup with bio, mood, favorite attack and attacks traced to them. For an
+  unknown attacker it compares both suspects. Any open popup pauses the clock.
 - **Phone:** a Rivals tab and a Lab tab. The situation box is visible in both.
 
 Scaling Laws shows a panel only when it starts to matter.

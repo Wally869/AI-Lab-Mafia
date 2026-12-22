@@ -121,6 +121,7 @@ export function blockCost(s: GameState, p: Plot): { cash: number; influence: num
 }
 
 function closePlot(s: GameState): void {
+  if (s.plot?.known) s.rivals[s.plot.actor].caught.push(s.plot.kind);
   s.plot = null;
   s.plotCooldown = s.agiProgress !== null ? PLOTS.gapRun : PLOTS.gap;
 }
@@ -182,6 +183,7 @@ export function strikeFirst(s: GameState, suspect: number): void {
     pushLog(s, `WRONG LAB. ${r.name} had nothing to do with it, and is now out for you. It was ${s.rivals[p.actor].name}.`);
     return;
   }
+  p.known = true;
   s.unanswered = 0;
   const taken = Math.min(PLOTS.strikeShare / r.defense, r.share);
   r.share -= taken;

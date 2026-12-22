@@ -3,7 +3,7 @@
   import { TAKEOVER } from '../game/constants';
   import { currentTarget } from '../game/helpers';
   import { RIVAL_OPS } from '../opmeta';
-  import { fmt } from '../ui.svelte';
+  import { fmt, ui } from '../ui.svelte';
   import OpButton from './OpButton.svelte';
 
   let { g }: { g: GameController } = $props();
@@ -18,6 +18,7 @@
     {#if bid && bid.bidder === null}
       <button class="link" onclick={g.walkAway}>Drop your ${fmt(bid.paid)} bid ({TAKEOVER.refund * 100}% back)</button>
     {/if}
+    {#if target}<button class="link" onclick={() => (ui.sheet = 'rival')}>Open their file</button>{/if}
   </h3>
   {#if target}
     <div class="ops">
