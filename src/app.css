@@ -63,6 +63,8 @@ button, input[type="range"] { touch-action: manipulation; }
   font-size: 14px; font-weight: 700; }
 .icon-btn:active { background: var(--s2); }
 
+@media (max-width: 767px) { .founder-pts .pts-label { display: none; } }
+
 /* ---------- resource strip ---------- */
 .resources { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr;
   gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
@@ -213,7 +215,8 @@ button, input[type="range"] { touch-action: manipulation; }
   flex: 0 0 auto; border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; }
 .cell-sub { font-size: 9px; color: var(--mut); line-height: 1.35; flex: 1; }
 .cell-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; }
-.cell-footer .price { overflow: hidden; text-overflow: ellipsis; }
+.cell-footer { flex-wrap: wrap; }
+.cell-footer .price { white-space: normal; }
 .cell-footer .owned { font-size: 8px; letter-spacing: 0.06em; }
 .cell-footer .heat-cost { flex: 0 0 auto; }
 .cell.on-cooldown { opacity: 0.6; }
@@ -228,6 +231,8 @@ button, input[type="range"] { touch-action: manipulation; }
   text-overflow: ellipsis; flex: 1; min-width: 0; }
 .rival-name small { font-weight: 400; font-size: 9px; color: var(--mut2); }
 .rival-name small.danger { color: var(--red); }
+.rival-clue { font-size: 9px; color: var(--mut2); margin-top: 2px; }
+.rival-clue.danger { color: var(--red); }
 .rival-stats { flex: 0 0 auto; font-family: var(--disp); font-size: 11px; color: var(--mut); }
 .rival-row.you .rival-name { color: var(--green); }
 .rival-row.dead { opacity: 0.4; }
@@ -267,6 +272,45 @@ button, input[type="range"] { touch-action: manipulation; }
 .event-countdown { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--amber); transition: width 1s linear; }
 @keyframes event-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--amber), transparent 86%); } }
 .event-btn { animation: event-pulse 1.5s ease-in-out infinite; }
+
+/* ---------- incoming attacks and takeovers ---------- */
+/* Sits below the body so a warning never moves the controls above it. */
+.alerts { flex: 0 0 auto; display: flex; flex-direction: column; gap: 1px; background: var(--line); }
+.alert { --tone: var(--amber); position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  padding: 9px 13px 11px; background: color-mix(in oklab, var(--tone), #0b0d0c 90%); border-top: 1px solid var(--tone); }
+.alert.danger { --tone: var(--red); }
+.alert-main { flex: 1 1 240px; min-width: 0; }
+.alert-title { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--tone); }
+.alert-sub { font-size: 10px; color: var(--mut); margin-top: 2px; line-height: 1.45; }
+.alert-sub b { color: var(--ink); }
+.alert-actions { display: flex; flex: 0 1 auto; gap: 7px; flex-wrap: wrap; }
+.alert-btn { border: 1px solid var(--line2); border-radius: 9px; background: var(--s1); padding: 7px 11px; font-size: 10.5px;
+  font-weight: 700; color: var(--ink); display: flex; flex-direction: column; align-items: center; white-space: nowrap; min-height: 40px;
+  justify-content: center; }
+.alert-btn small { font-weight: 400; font-size: 9px; color: var(--mut); }
+.alert-btn.main { border-color: var(--green); color: var(--green); }
+.alert-btn.strike { border-color: color-mix(in oklab, var(--red), transparent 45%); color: var(--red); }
+.alert-btn:active { transform: scale(0.98); }
+.alert-btn:disabled { opacity: 0.4; pointer-events: none; }
+.alert-time { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--tone); transition: width 1s linear; }
+
+/* ---------- perks ---------- */
+.perks { margin: 14px 0; text-align: left; width: 100%; }
+.perk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.perk { border: 1px solid var(--line); border-radius: 10px; background: var(--s0); padding: 8px 10px; text-align: left; }
+.perk b { display: block; font-size: 11px; }
+.perk small { display: block; font-size: 9px; color: var(--mut); margin-top: 2px; line-height: 1.35; }
+.perk.on { border-color: var(--green); background: var(--green-g); }
+.perk.on b { color: var(--green); }
+.perk:disabled { opacity: 0.45; }
+
+/* ---------- pause ---------- */
+.pause-screen { position: absolute; inset: 0; z-index: 125; background: #000c; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; }
+.pause-screen b { font-family: var(--disp); font-size: 26px; color: var(--green); letter-spacing: 0.1em; }
+.pause-screen small { font-size: 11px; color: var(--mut); }
+.tier-note b.bad, .nemesis-note { color: var(--red); }
+.icon-btn:disabled { opacity: 0.4; }
 
 /* ---------- tab bar ---------- */
 .tabbar { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line);
@@ -328,7 +372,7 @@ button, input[type="range"] { touch-action: manipulation; }
 @keyframes float-up { 0% { opacity: 0; transform: translateY(0) scale(0.8); } 15% { opacity: 1; }
   100% { opacity: 0; transform: translateY(-46px) scale(1.05); } }
 .float-fx.go { animation: float-up 0.9s ease-out forwards; }
-.toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 110;
+.toast { position: absolute; left: 50%; top: 168px; pointer-events: none; transform: translateX(-50%); z-index: 110;
   background: var(--s3); border: 1px solid var(--line2); border-radius: 11px; padding: 9px 14px; font-size: 10.5px;
   color: var(--ink); max-width: 84%; text-align: center; }
 
@@ -418,7 +462,6 @@ body[data-density="compact"] .cell { padding: 10px; min-height: 86px; }
   .sheet { inset: 0; margin: auto; height: fit-content; max-height: 82%; width: min(460px, 92%);
     border-radius: 22px; border-bottom: 1px solid var(--line2); padding-bottom: 18px; }
   .grab-handle { display: none; }
-  .toast { bottom: 40px; }
 }
 
 /* Desktop ≥1200px: 4 columns, height-locked — the page never scrolls. */

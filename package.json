@@ -1,18 +1,22 @@
 {
   "name": "ai-lab-mafia",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "sim": "esbuild --bundle --platform=node --log-level=error --outdir=node_modules/.cache/sim --out-extension:.js=.cjs tools/test.ts tools/balance.ts",
+    "test": "npm run -s sim && node node_modules/.cache/sim/test.cjs",
+    "balance": "npm run -s sim && node node_modules/.cache/sim/balance.cjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
     "@tailwindcss/vite": "^4.0.0",
     "@tsconfig/svelte": "^5.0.4",
+    "esbuild": "^0.25.12",
     "svelte": "^5.19.0",
     "svelte-check": "^4.1.4",
     "tailwindcss": "^4.0.0",

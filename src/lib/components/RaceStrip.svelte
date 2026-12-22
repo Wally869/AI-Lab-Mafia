@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { GameController } from '../controller.svelte';
-  import { aliveRivals } from '../game/helpers';
+  import { aliveRivals, playerAgi } from '../game/helpers';
 
   let { g }: { g: GameController } = $props();
 
@@ -19,7 +19,7 @@
 
   const ranked = $derived<Entry[]>(
     [
-      { name: 'you', share: g.state.share, agi: g.state.agiProgress ?? 0, you: true },
+      { name: 'you', share: g.state.share, agi: playerAgi(g.state), you: true },
       ...aliveRivals(g.state).map((r) => ({ name: r.name, share: r.share, agi: r.agi, you: false })),
     ].sort((a, b) => b.share - a.share),
   );
@@ -34,7 +34,7 @@
 <section class="racebar" aria-label="The race">
   <div class="race-cell you">
     <div class="race-head"><span>Your lab — <b>{youLead ? 'leading' : 'chasing'}</b></span><span>{ord(youRank)}</span></div>
-    <div class="race-value num">{g.state.share.toFixed(1)}% mkt<small>AGI {Math.floor(g.state.agiProgress ?? 0)}%</small></div>
+    <div class="race-value num">{g.state.share.toFixed(1)}% mkt<small>AGI {Math.floor(playerAgi(g.state))}%</small></div>
     <div class="race-bar win-tick"><i style:width="{Math.min(100, Math.max(0, g.state.share))}%"></i></div>
   </div>
   <div class="race-cell">

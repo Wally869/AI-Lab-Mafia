@@ -1,0 +1,171 @@
+/** Rule checks for the pure sim. Run with `npm test`. */
+import assert from 'node:assert/strict';
+import { PLOTS, REVENGE_POINTS, RIVAL_DEFS, TIERS } from '../src/lib/game/constants';
+import { endGame, pushLog } from '../src/lib/game/effects';
+import { playerAgi, settlementPreview } from '../src/lib/game/helpers';
+import { newMeta, parseMeta, settleRun, togglePerk } from '../src/lib/game/meta';
+import { blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { createGame, tick } from '../src/lib/game/sim';
+import type { GameState, PlotKind } from '../src/lib/game/types';
+import { BASE, play, setSeed } from './bot';
+
+let count = 0;
+const test = (name: string, fn: () => void) => { setSeed(++count); fn(); console.log(`ok  ${name}`); };
+const rich = (): GameState => Object.assign(createGame(newMeta()), { cash: 1e6, influence: 1000, research: 1000, share: 30, gen: 2, ticks: 200 });
+const plot = (s: GameState, kind: PlotKind, power: number, suspects = [0, 1]) => {
+  s.plot = { kind, actor: 0, known: false, suspects, power, secondsLeft: 1, total: 11 };
+};
+const total = (s: GameState) => s.share + s.openMarket + s.rivals.reduce((a, r) => a + r.share, 0);
+
+test('log ids stay unique after save and reload', () => {
+  const s = rich();
+  for (let i = 0; i < 5; i++) pushLog(s, 'a');
+  const loaded = JSON.parse(JSON.stringify(s)) as GameState;
+  for (let i = 0; i < 5; i++) pushLog(loaded, 'b');
+  const ids = loaded.log.map((l) => l.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('a fresh company sells for nothing at every tier, with any perk', () => {
+  for (const t of TIERS) {
+    const s = createGame({ ...newMeta(), points: t.min, perks: ['angel', 'dreamteam', 'raider', 'fixer'] });
+    assert.equal(settlementPreview(s, 'sale'), 0, t.name);
+  }
+});
+
+test('rivals and events run on the game clock', () => {
+  const s = createGame(newMeta());
+  for (let i = 0; i < 4; i++) tick(s);
+  assert.equal(s.rivals[0].agi, 0);
+  tick(s);
+  assert.ok(s.rivals[0].agi > 0);
+});
+
+test('trait labels match the numbers', () => {
+  const by = (t: string) => RIVAL_DEFS.find((r) => r.trait === t)!;
+  assert.ok(by('fortified').defense > 1);
+  assert.ok(RIVAL_DEFS.every((r) => r.retaliation <= by('vindictive').retaliation));
+});
+
+test('no attack during the opening grace period', () => {
+  const s = createGame(newMeta());
+  for (let i = 0; i < 200; i++) { s.ticks = PLOTS.graceSeconds - 1; maybeAnnouncePlot(s); }
+  assert.equal(s.plot, null);
+});
+
+test('an attack costs exactly what the warning said, and the log says so', () => {
+  const s = rich();
+  plot(s, 'undercut', 2);
+  const quoted = plotStakes(s, s.plot!);
+  tickPlot(s);
+  assert.equal(quoted, '−2.0% market share');
+  assert.ok(Math.abs(s.share - 28) < 1e-9);
+  assert.ok(s.log[0].text.includes(quoted));
+  assert.ok(s.log[0].text.includes('unidentified'));
+
+  const h = rich();
+  plot(h, 'leak', 10);
+  h.heatGainMult = 0.6;
+  assert.equal(plotStakes(h, h.plot!), '+6 heat');
+  tickPlot(h);
+  assert.equal(h.heat, 6);
+});
+
+test('suspects always include the attacker', () => {
+  let seen = 0;
+  for (let i = 0; i < 400; i++) {
+    const s = rich();
+    maybeAnnouncePlot(s);
+    if (!s.plot) continue;
+    seen++;
+    assert.ok(s.plot.suspects.includes(s.plot.actor));
+    assert.equal(s.plot.known, s.plot.suspects.length === 1);
+  }
+  assert.ok(seen > 50);
+});
+
+test('block always works and is refused when broke', () => {
+  const s = rich();
+  plot(s, 'undercut', 2);
+  blockPlot(s);
+  assert.equal(s.plot, null);
+  assert.equal(s.share, 30);
+  const poor = rich();
+  poor.cash = 0;
+  plot(poor, 'undercut', 2);
+  assert.equal(canBlock(poor), false);
+});
+
+test('trace names the attacker; a wrong accusation makes an enemy and stops nothing', () => {
+  const a = rich();
+  plot(a, 'leak', 5);
+  tracePlot(a);
+  assert.deepEqual(a.plot!.suspects, [0]);
+  const s = rich();
+  plot(s, 'leak', 5);
+  strikeFirst(s, 1);
+  assert.ok(s.plot !== null);
+  assert.ok(s.rivals[1].grudge > 40);
+  strikeFirst(s, 0);
+  assert.equal(s.plot, null);
+});
+
+test('takeover: win, counter-bid, raise, lose', () => {
+  const target = 3;
+  const won = rich();
+  const before = total(won);
+  launchTakeover(won, won.rivals[target]);
+  for (let i = 0; i < 80 && won.takeover; i++) { raiseBid(won); tickTakeover(won); raiseBid(won); }
+  assert.equal(won.rivals[target].share, 0);
+  assert.equal(won.acquisitions, 1);
+  assert.ok(Math.abs(total(won) - before) < 1e-9, 'share is conserved');
+
+  const lost = rich();
+  launchTakeover(lost, lost.rivals[target]);
+  lost.takeover!.bidder = 1;
+  walkAway(lost);
+  assert.equal(lost.rivals[target].share, 0);
+  assert.ok(lost.rivals[1].share > 22);
+  assert.equal(lost.acquisitions, 0);
+});
+
+test('nemesis: set by a loss, angry next run, cleared by a real win', () => {
+  const m = newMeta();
+  const s = createGame(m);
+  endGame(s, 'loss', 'x', 'OpenMind');
+  settleRun(m, s);
+  assert.equal(m.nemesis, 'OpenMind');
+  const r = createGame(m);
+  assert.ok(r.rivals[0].nemesis && r.rivals[0].grudge > 0);
+  const sale = createGame(m);
+  endGame(sale, 'sale', 'x');
+  settleRun(m, sale);
+  assert.equal(m.nemesis, 'OpenMind');
+  const before = m.points;
+  endGame(r, 'agi', 'x');
+  settleRun(m, r);
+  settleRun(m, r);
+  assert.equal(m.nemesis, null);
+  assert.equal(m.points, before + settlementPreview(r, 'agi') + REVENGE_POINTS);
+});
+
+test('profiles from v0.6 load; perks respect slots', () => {
+  const m = parseMeta({ points: 30, runs: 4, labName: 'Old' });
+  assert.equal(m.points, 30);
+  assert.deepEqual(m.perks, []);
+  togglePerk(m, 'fixer');
+  togglePerk(m, 'raider');
+  assert.deepEqual(m.perks, ['fixer']);
+  assert.equal(parseMeta('junk').points, 0);
+});
+
+test('200 bot runs: numbers stay finite and share is conserved', () => {
+  for (let i = 0; i < 200; i++) {
+    const s = play(TIERS[i % 5].min, { ...BASE, ops: ['sab', 'acq', 'pr', 'poach', 'smear', 'spy'], defend: i % 2 ? 'block' : 'strike', perks: ['raider', 'insider', 'dumping', 'autopilot'] }, i);
+    assert.ok(s.ended, `run ${i} ended`);
+    for (const v of [s.cash, s.research, s.influence, s.share, s.heat, playerAgi(s)]) assert.ok(Number.isFinite(v) && v >= 0, `run ${i}`);
+    assert.ok(Math.abs(total(s) - 100) < 1e-6, `run ${i} share ${total(s)}`);
+  }
+});
+
+console.log(`\n${count} passed`);

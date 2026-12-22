@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { GameController } from './lib/controller.svelte';
+  import AlertBar from './lib/components/AlertBar.svelte';
   import AppBar from './lib/components/AppBar.svelte';
   import BuildTab from './lib/components/BuildTab.svelte';
   import Dock from './lib/components/Dock.svelte';
@@ -52,6 +53,12 @@
   });
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key.toLowerCase() === 'p' && !e.repeat && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement && e.target.type === 'text')) g.togglePause();
+  }}
+/>
+
 <div class="app">
   <AppBar {g} />
   <div class="strips">
@@ -76,6 +83,7 @@
         <RaceTab {g} />
       </div>
     </div>
+    <AlertBar {g} />
   {:else}
     <div class="body" bind:this={bodyEl}>
       {#if ui.tab === 'lab'}
@@ -89,6 +97,7 @@
       {/if}
     </div>
 
+    <AlertBar {g} />
     <Dock {g} />
     <TabBar />
   {/if}
@@ -97,6 +106,10 @@
 
   {#if ui.toastText}
     <div class="toast" transition:fade={{ duration: 150 }}>{ui.toastText}</div>
+  {/if}
+
+  {#if g.paused && !g.state.ended && !g.showOnboarding}
+    <button class="pause-screen" onclick={g.togglePause}><b>PAUSED</b><small>Nobody is plotting anything. Tap or press P to resume.</small></button>
   {/if}
 
   <EndOverlay {g} />

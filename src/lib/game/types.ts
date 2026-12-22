@@ -1,6 +1,11 @@
 /** Keys for timed dirty operations. */
 export type OpKey = 'pr' | 'poach' | 'spy' | 'smear' | 'sab' | 'bribe' | 'acq';
 
+/** Moves rivals make against the player. Always announced before they land. */
+export type PlotKind = 'undercut' | 'headhunt' | 'leak' | 'sabotage';
+
+export type PerkKey = 'fixer' | 'insider' | 'raider' | 'regulator' | 'angel' | 'autopilot' | 'dreamteam' | 'dumping';
+
 /** One-time structural purchases. */
 export type StructuralKey = 'opsec' | 'capture' | 'cartel';
 
@@ -10,8 +15,14 @@ export interface Rival {
   trait: string;
   /** Growth multiplier for market grabs and AGI progress. */
   grow: number;
-  /** Chance [0,1] to strike back when attacked. */
+  /** How fast grudges build when attacked [0,1]. */
   retaliation: number;
+  /** Signature move: a clue when an attacker is unidentified. */
+  signature: PlotKind;
+  /** Anger at the player [0,100]. Angry rivals attack more, and attack small labs too. */
+  grudge: number;
+  /** Won the player's last lost run and has come back to gloat. */
+  nemesis: boolean;
   /** Damage divisor when attacked: >1 is tanky, <1 is soft. */
   defense: number;
   share: number;
@@ -28,6 +39,34 @@ export interface TrainingRun {
   done: number;
   /** Fraction of compute locked while running. */
   lock: number;
+}
+
+/** An announced rival attack. The player always sees what and how much; `known` covers who. */
+export interface Plot {
+  kind: PlotKind;
+  /** Rival index of the real attacker. */
+  actor: number;
+  known: boolean;
+  /** Rival indexes shown to the player; always contains the attacker. */
+  suspects: number[];
+  /** Damage, fixed at creation so the warning can quote it. Unit depends on kind. */
+  power: number;
+  secondsLeft: number;
+  total: number;
+}
+
+/** A takeover bid in progress. */
+export interface Takeover {
+  target: number;
+  secondsLeft: number;
+  total: number;
+  /** Cash in escrow. */
+  paid: number;
+  /** Opening price; counter-bids are a fraction of it. */
+  base: number;
+  /** Rival currently holding the high bid, or null when it is the player. */
+  bidder: number | null;
+  rounds: number;
 }
 
 export interface ActiveEvent {
@@ -51,6 +90,8 @@ export interface Outcome {
   text: string;
   /** Founder points earned by this run's ending. */
   gained: number;
+  /** Rival that caused the loss, when one did. */
+  byRival: string | null;
   /** Whether the controller has already applied the points. */
   settled: boolean;
 }
@@ -93,17 +134,19 @@ export interface GameState {
   // Multipliers & flags
   incomeMult: number;
   researchMult: number;
-  /** Multiplier on damage rivals deal to the player. */
-  defenseMult: number;
   heatGainMult: number;
   opexMult: number;
   hardwareMult: number;
   computeMult: number;
   opsec: boolean;
+  /** Regulatory capture bought. */
+  captured: boolean;
 
   // Escalating costs
   scienceCosts: [number, number];
   prUses: number;
+  sabUses: number;
+  poachUses: number;
   /** Rivals absorbed this run; drives the antitrust premium and passive heat. */
   acquisitions: number;
 
@@ -113,7 +156,6 @@ export interface GameState {
   brokeTicks: number;
   ticks: number;
   lastOutageTick: number;
-  lastSabBlockTick: number;
   heatWarned: boolean;
   milestones: Record<number, boolean>;
   /** Highest heat reached this run (for the shareable result card). */
@@ -126,8 +168,21 @@ export interface GameState {
   cooldowns: Record<OpKey, number>;
   rivals: Rival[];
 
+  perks: PerkKey[];
+  /** Rival speed multiplier for this tier. */
+  league: number;
+  /** What the founder started with; a sale only pays for growth beyond it. */
+  startCash: number;
+  startGen: number;
+  plot: Plot | null;
+  /** Seconds until rivals may announce another attack. */
+  plotCooldown: number;
+  takeover: Takeover | null;
+
   event: ActiveEvent | null;
   log: LogEntry[];
+  /** Last log id used. Lives in the save so ids stay unique after a reload. */
+  logId: number;
 
   ended: boolean;
   outcome: Outcome | null;
@@ -138,6 +193,21 @@ export interface FounderMeta {
   runs: number;
   /** Player-chosen lab name; empty until onboarding completes. */
   labName: string;
+  /** Perks equipped for the next run. */
+  perks: PerkKey[];
+  /** Rival that won the last lost run, until the player beats the industry. */
+  nemesis: string | null;
+  record: FounderRecord;
+}
+
+export interface FounderRecord {
+  agi: number;
+  consolidation: number;
+  sale: number;
+  loss: number;
+  /** Fastest AGI or consolidation win, in seconds. */
+  bestWin: number | null;
+  revenges: number;
 }
 
 export interface Tier {
@@ -148,10 +218,11 @@ export interface Tier {
   researchers: number;
   lobbyists: number;
   datacenters: number;
-  gen: number;
   incomeMult: number;
   researchMult: number;
-  defenseMult: number;
+  /** Rival speed at this tier. */
+  league: number;
+  perkSlots: number;
 }
 
 export interface GenSpec {

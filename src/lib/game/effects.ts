@@ -1,17 +1,15 @@
 import { settlementPreview } from './helpers';
 import type { GameState, OutcomeKind } from './types';
 
-let logId = 0;
-
 export function pushLog(s: GameState, text: string): void {
-  s.log.unshift({ id: ++logId, text });
+  s.log.unshift({ id: ++s.logId, text });
   if (s.log.length > 40) s.log.pop();
 }
 
-export function endGame(s: GameState, kind: OutcomeKind, text: string): void {
+export function endGame(s: GameState, kind: OutcomeKind, text: string, byRival: string | null = null): void {
   if (s.ended) return;
   s.ended = true;
-  s.outcome = { won: kind !== 'loss', kind, text, gained: settlementPreview(s, kind), settled: false };
+  s.outcome = { won: kind !== 'loss', kind, text, gained: settlementPreview(s, kind), byRival, settled: false };
   pushLog(s, kind === 'loss' ? 'The wire goes quiet.' : 'The last log entry is a victory lap.');
 }
 

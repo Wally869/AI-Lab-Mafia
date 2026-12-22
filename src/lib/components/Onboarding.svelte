@@ -27,8 +27,9 @@
       <li><b>Earn.</b> Slide compute toward inference for cash, toward training for research. Cheap pricing grows market share — if you can serve the demand.</li>
       <li><b>Advance.</b> Research buys upgrades and trains the next model generation. Gen 4 unlocks the AGI run.</li>
       <li><b>Fight dirty.</b> Poach, smear, sabotage, bribe. Dirty ops and sheer size raise heat — at 100, you're raided.</li>
+      <li><b>Watch your back.</b> Rivals announce every attack with a countdown. Block it, trace it, or hit first. Accuse the wrong lab and you make an enemy.</li>
       <li><b>Win.</b> Achieve AGI, hit 60% market share, or absorb every rival. Selling out is winning, just smaller.</li>
-      <li><b>Prestige.</b> Every ending banks founder points. They carry over, raise your starting tier, and boost every future company — sell, climb, come back meaner.</li>
+      <li><b>Prestige.</b> Every ending banks founder points. They carry over and unlock perk slots — but rivals get faster too. Lose to a rival and they become your nemesis.</li>
     </ul>
 
     <label class="field-label" for="lab-name">Name your lab</label>
@@ -38,8 +39,8 @@
     </div>
 
     <button class="btn full" disabled={name.trim().length === 0} onclick={() => g.completeOnboarding(name)}>
-      Found {name.trim() || 'the company'}
+      {g.state.ticks > 0 ? 'Back to' : 'Found'} {name.trim() || 'the company'}
     </button>
-    <p class="fine">Progress persists in your browser.</p>
+    <p class="fine">The game is paused while this is open. Progress persists in your browser.</p>
   </div>
 </div>

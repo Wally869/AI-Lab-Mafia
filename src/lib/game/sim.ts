@@ -13,7 +13,10 @@ import {
   MONOPOLY_SHARE,
   OPEN_MARKET_START,
   OP_COOLDOWNS,
-  OP_INFLUENCE_COSTS,
+  PERK,
+  GRUDGE,
+  RIVAL_TICK_SECONDS,
+  EVENT_TICK_SECONDS,
   PLAYER_START_SHARE,
   RIVAL_DEFS,
   RIVAL_START_SHARES,
@@ -26,26 +29,32 @@ import { addHeat, endGame, heatStr, pushLog, stealShare } from './effects';
 import { EVENTS } from './events';
 import {
   acquisitionCost,
+  canAcquire,
   aliveRivals,
   currentTarget,
   demand,
   inferenceCapacity,
   netCashFlow,
-  pointsMult,
+  hasPerk,
+  opInfluenceCost,
   prCost,
   pricingShareDrift,
   researchRate,
+  rivalPace,
   tierIndex,
   totalCompute,
-  weakestRival,
 } from './helpers';
-import type { FounderMeta, GameState, OpKey, Rival, StructuralKey } from './types';
+import { launchTakeover, maybeAnnouncePlot, provoke, tickPlot, tickTakeover } from './rivalry';
+import type { FounderMeta, GameState, OpKey, PerkKey, Rival, StructuralKey } from './types';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export function createGame(meta: FounderMeta): GameState {
   const tier = TIERS[tierIndex(meta.points)];
-  const gm = pointsMult(meta.points);
+  const perks = meta.perks.slice(0, tier.perkSlots);
+  const has = (k: PerkKey) => perks.includes(k);
+  const researchers = tier.researchers + (has('dreamteam') ? PERK.dreamteamResearchers : 0);
+  const cash = tier.cash + (has('angel') ? PERK.angelCash : 0);
 
   const rivals: Rival[] = RIVAL_DEFS.map((d, i) => ({
     ...d,
@@ -54,10 +63,12 @@ export function createGame(meta: FounderMeta): GameState {
     warnedAgi50: false,
     warnedAgi80: false,
     warnedShare45: false,
+    grudge: d.name === meta.nemesis ? GRUDGE.nemesisStart : 0,
+    nemesis: d.name === meta.nemesis,
   }));
 
   const state: GameState = {
-    cash: tier.cash,
+    cash,
     research: 0,
     influence: tier.influence,
     heat: 0,
@@ -65,31 +76,32 @@ export function createGame(meta: FounderMeta): GameState {
     openMarket: OPEN_MARKET_START,
     groundCompute: tier.datacenters * 8 + (tier.datacenters > 0 ? 1 : 0),
     orbitalCompute: 0,
-    researchers: tier.researchers,
+    researchers,
     lobbyists: tier.lobbyists,
-    gen: tier.gen,
+    gen: 1,
     training: null,
     agiProgress: null,
     alloc: 50,
     pricing: 50,
     targetIdx: 0,
-    incomeMult: tier.incomeMult * gm,
-    researchMult: tier.researchMult * gm,
-    defenseMult: tier.defenseMult,
-    heatGainMult: 1,
+    incomeMult: tier.incomeMult,
+    researchMult: tier.researchMult * (has('dreamteam') ? PERK.dreamteamResearch : 1),
+    heatGainMult: has('regulator') ? PERK.regulatorHeat : 1,
     opexMult: 1,
     hardwareMult: 1,
     computeMult: 1,
     opsec: false,
+    captured: false,
     scienceCosts: [80, 60],
     prUses: 0,
+    sabUses: 0,
+    poachUses: 0,
     acquisitions: 0,
     shortageT: 0,
     brainDrainT: 0,
     brokeTicks: 0,
     ticks: 0,
     lastOutageTick: -100,
-    lastSabBlockTick: -100,
     heatWarned: false,
     milestones: {},
     peakHeat: 0,
@@ -97,7 +109,7 @@ export function createGame(meta: FounderMeta): GameState {
     tierName: tier.name,
     buildings: BUILDINGS.map((b, i) => ({
       cost: b.baseCost,
-      count: b.effect === 'researcher' ? tier.researchers
+      count: b.effect === 'researcher' ? researchers
         : b.effect === 'lobbyist' ? tier.lobbyists
         : i === 1 ? tier.datacenters
         : i === 0 && tier.datacenters > 0 ? 1
@@ -105,8 +117,16 @@ export function createGame(meta: FounderMeta): GameState {
     })),
     cooldowns: { pr: 0, poach: 0, spy: 0, smear: 0, sab: 0, bribe: 0, acq: 0 },
     rivals,
+    perks,
+    league: tier.league,
+    startCash: cash,
+    startGen: 1,
+    plot: null,
+    plotCooldown: 0,
+    takeover: null,
     event: null,
     log: [],
+    logId: 0,
     ended: false,
     outcome: null,
   };
@@ -115,6 +135,9 @@ export function createGame(meta: FounderMeta): GameState {
     state,
     `${meta.labName || 'Your lab'} is founded. Run #${meta.runs} as ${tier.name} (${meta.points} pts). Reminder: any lab reaching ${MONOPOLY_SHARE}% share — including rivals — ends the game.`,
   );
+  if (meta.nemesis) {
+    pushLog(state, `${meta.nemesis}'s CEO sends flowers to your last company's funeral. The card says 'again?'`);
+  }
   return state;
 }
 
@@ -203,28 +226,10 @@ export function startTraining(s: GameState): void {
   }
 }
 
-/**
- * Possible counterattack after a player op. Capped relative to the share the
- * op actually took, so an op is never strictly negative-EV; ops that take no
- * share (spy, sabotage) keep a small floor of risk.
- */
-function retaliate(s: GameState, rival: Rival, why: string, shareTaken: number): void {
-  if (Math.random() < rival.retaliation && rival.share > 0.05) {
-    const cap = Math.max(ECON.retaliationCapFloorPct, shareTaken * ECON.retaliationCapFraction);
-    const roll = Math.min((0.8 + Math.random() * 1.2) * s.defenseMult, cap);
-    const dmg = clamp(roll, 0, s.share - 0.5);
-    if (dmg > 0) {
-      s.share -= dmg;
-      rival.share += dmg;
-      pushLog(s, `${rival.name} retaliates for the ${why}. You lose ${dmg.toFixed(1)}% market share.`);
-    }
-  }
-}
-
 export function canRunOp(s: GameState, key: OpKey): boolean {
   if (s.ended || s.cooldowns[key] > 0) return false;
   if (key === 'pr') return s.cash >= prCost(s);
-  if (s.influence < OP_INFLUENCE_COSTS[key]) return false;
+  if (s.influence < opInfluenceCost(s, key)) return false;
   const t = currentTarget(s);
   switch (key) {
     case 'poach':
@@ -233,11 +238,8 @@ export function canRunOp(s: GameState, key: OpKey): boolean {
       return t !== null;
     case 'sab':
       return t !== null && t.agi >= 8;
-    case 'acq': {
-      // Nobody sells to a garage nobody: acquisitions need credibility.
-      const w = weakestRival(s);
-      return w !== null && s.share >= ECON.acqShareGate && s.cash >= acquisitionCost(s);
-    }
+    case 'acq':
+      return s.takeover === null && t !== null && canAcquire(s, t) && s.cash >= acquisitionCost(s, t);
     default:
       return true;
   }
@@ -285,30 +287,31 @@ export function runOp(s: GameState, key: OpKey): void {
     }
     case 'poach': {
       if (!target) return;
-      s.influence -= OP_INFLUENCE_COSTS.poach;
+      s.influence -= opInfluenceCost(s, 'poach');
+      s.poachUses += 1;
       s.cooldowns.poach = OP_COOLDOWNS.poach;
       addHeat(s, 6);
       const got = stealShare(s, (1.2 + Math.random() * 1.6) / target.defense, target);
       s.research += 25;
       pushLog(s, `Your new hire arrives from ${target.name} with +${got.toFixed(1)}% market share and 25 research.`);
-      retaliate(s, target, 'poaching', got);
+      provoke(target);
       break;
     }
     case 'spy': {
       if (!target) return;
-      s.influence -= OP_INFLUENCE_COSTS.spy;
+      s.influence -= opInfluenceCost(s, 'spy');
       s.cooldowns.spy = OP_COOLDOWNS.spy;
       addHeat(s, 10);
       const gain = 60 + s.gen * 40;
       s.research += gain;
       target.agi = Math.max(0, target.agi - 3);
       pushLog(s, `A USB stick changes hands in a parking garage. +${gain} research from ${target.name}'s checkpoints.`);
-      retaliate(s, target, 'espionage', 0);
+      provoke(target);
       break;
     }
     case 'smear': {
       if (!target) return;
-      s.influence -= OP_INFLUENCE_COSTS.smear;
+      s.influence -= opInfluenceCost(s, 'smear');
       s.cooldowns.smear = OP_COOLDOWNS.smear;
       addHeat(s, 12);
       const lost = Math.min((2.5 + Math.random() * 2.5) / target.defense, target.share);
@@ -316,21 +319,22 @@ export function runOp(s: GameState, key: OpKey): void {
       s.openMarket += lost * 0.6;
       s.share += lost * 0.4;
       pushLog(s, `Anonymous benchmark leak. ${target.name} bleeds ${lost.toFixed(1)}% market share.`);
-      retaliate(s, target, 'smear', lost * 0.4);
+      provoke(target);
       break;
     }
     case 'sab': {
       if (!target) return;
-      s.influence -= OP_INFLUENCE_COSTS.sab;
+      s.influence -= opInfluenceCost(s, 'sab');
+      s.sabUses += 1;
       s.cooldowns.sab = OP_COOLDOWNS.sab;
       addHeat(s, 15);
-      target.agi = Math.max(0, target.agi - 8);
-      pushLog(s, `A 'power grid incident' corrupts ${target.name}'s checkpoint. Their AGI slips back 8%.`);
-      retaliate(s, target, 'sabotage', 0);
+      target.agi = Math.max(0, target.agi - ECON.sabotageAgi);
+      pushLog(s, `A 'power grid incident' corrupts ${target.name}'s checkpoint. Their AGI slips back ${ECON.sabotageAgi}%.`);
+      provoke(target);
       break;
     }
     case 'bribe': {
-      s.influence -= OP_INFLUENCE_COSTS.bribe;
+      s.influence -= opInfluenceCost(s, 'bribe');
       s.cooldowns.bribe = OP_COOLDOWNS.bribe;
       const catchChance = 0.2 + s.heat / 300;
       if (Math.random() < catchChance) {
@@ -343,31 +347,9 @@ export function runOp(s: GameState, key: OpKey): void {
       }
       break;
     }
-    case 'acq': {
-      const w = weakestRival(s);
-      if (!w) return;
-      const cost = acquisitionCost(s);
-      if (s.cash < cost) return;
-      s.cash -= cost;
-      s.influence -= OP_INFLUENCE_COSTS.acq;
-      s.cooldowns.acq = OP_COOLDOWNS.acq;
-      s.acquisitions += 1;
-      addHeat(s, 20);
-      stealShare(s, w.share, w);
-      s.incomeMult *= 1.15;
-      pushLog(
-        s,
-        `You acquire ${w.name}. 'A merger of equals,' says the press release. Income +15%, the FTC adds a whiteboard with your face on it.`,
-      );
-      if (aliveRivals(s).length === 0) {
-        endGame(
-          s,
-          'consolidation',
-          'There is no industry left. There is only you. The DOJ files something described as historic.',
-        );
-      }
+    case 'acq':
+      if (target) launchTakeover(s, target);
       break;
-    }
   }
 }
 
@@ -377,7 +359,7 @@ export function canBuyStructural(s: GameState, key: StructuralKey): boolean {
     case 'opsec':
       return !s.opsec && s.influence >= STRUCTURAL.opsec.influence && s.cash >= STRUCTURAL.opsec.cash;
     case 'capture':
-      return s.heatGainMult >= 1 && s.influence >= STRUCTURAL.capture.influence && s.gen >= STRUCTURAL.capture.minGen;
+      return !s.captured && s.influence >= STRUCTURAL.capture.influence && s.gen >= STRUCTURAL.capture.minGen;
     case 'cartel':
       return s.hardwareMult >= 1 && s.influence >= STRUCTURAL.cartel.influence && s.share >= STRUCTURAL.cartel.minShare;
   }
@@ -394,7 +376,8 @@ export function buyStructural(s: GameState, key: StructuralKey): void {
       break;
     case 'capture':
       s.influence -= STRUCTURAL.capture.influence;
-      s.heatGainMult = 0.6;
+      s.captured = true;
+      s.heatGainMult *= 0.6;
       pushLog(s, 'Three former staffers now write the AI regulations. Heat gain permanently reduced.');
       break;
     case 'cartel':
@@ -427,6 +410,13 @@ export function maybeSpawnEvent(s: GameState): void {
 // Ticks
 // ---------------------------------------------------------------------------
 
+/** One game second. The only clock: rivals and events run on multiples of it. */
+export function tick(s: GameState): void {
+  tickSecond(s);
+  if (s.ticks % RIVAL_TICK_SECONDS === 0) tickRivals(s);
+  if (s.ticks % EVENT_TICK_SECONDS === 0) maybeSpawnEvent(s);
+}
+
 /** Runs once per second. */
 export function tickSecond(s: GameState): void {
   if (s.ended) return;
@@ -435,6 +425,9 @@ export function tickSecond(s: GameState): void {
   const net = netCashFlow(s);
   s.cash += net;
   s.research += researchRate(s);
+  if (hasPerk(s, 'autopilot')) {
+    for (let i = 0; i < PERK.autopilotClicks; i++) answerPrompt(s);
+  }
   s.influence += s.lobbyists * ECON.lobbyistInfluence;
 
   // Success draws scrutiny; investigations are sticky.
@@ -487,6 +480,11 @@ export function tickSecond(s: GameState): void {
   for (const k of Object.keys(s.cooldowns) as OpKey[]) {
     if (s.cooldowns[k] > 0) s.cooldowns[k] -= 1;
   }
+
+  for (const r of s.rivals) r.grudge = Math.max(0, r.grudge - GRUDGE.decayPerSecond);
+  tickPlot(s);
+  tickTakeover(s);
+  if (s.ended) return;
 
   if (s.event) {
     s.event.secondsLeft -= 1;
@@ -582,12 +580,13 @@ export function tickRivals(s: GameState): void {
 
   // AGI race progress and warnings.
   for (const r of a) {
-    r.agi += (0.16 + r.share * 0.018) * r.grow * (s.agiProgress !== null ? 1.25 : 1);
+    r.agi += (ECON.rivalAgiBase + r.share * ECON.rivalAgiPerShare) * r.grow * rivalPace(s);
     if (r.agi >= 100) {
       endGame(
         s,
         'loss',
         `${r.name} achieves AGI first. Their model writes a polite email explaining why your company no longer needs to exist.`,
+        r.name,
       );
       return;
     }
@@ -605,22 +604,7 @@ export function tickRivals(s: GameState): void {
     }
   }
 
-  // Sabotage attempts against the player's active runs.
-  if ((s.training || s.agiProgress !== null) && Math.random() < 0.2) {
-    const saboteur = a[Math.floor(Math.random() * a.length)];
-    if (s.opsec && Math.random() < 0.75) {
-      if (s.ticks - s.lastSabBlockTick > 12) {
-        s.lastSabBlockTick = s.ticks;
-        pushLog(s, `Opsec intercepts a contractor with a suspicious badge. ${saboteur.name}'s sabotage fails.`);
-      }
-    } else if (s.agiProgress !== null) {
-      s.agiProgress = Math.max(0, s.agiProgress - 5);
-      pushLog(s, `SABOTAGE: ${saboteur.name} corrupts your AGI checkpoint. −5% run progress.`);
-    } else if (s.training) {
-      s.training.done = Math.max(0, s.training.done - 4);
-      pushLog(s, `SABOTAGE: ${saboteur.name} hits your training run. 4 seconds of progress lost.`);
-    }
-  }
+  maybeAnnouncePlot(s);
 
   // One weighted rival acts.
   const weights = a.map((r) => r.grow * (r.share > 35 ? 1.5 : 1));
@@ -635,29 +619,9 @@ export function tickRivals(s: GameState): void {
     }
   }
 
-  const pressure = (s.heat >= 70 ? 2 : 1) * (s.agiProgress !== null ? 1.6 : 1);
-  const roll = Math.random();
-
-  // Nobody undercuts a garage nobody: direct attacks ramp in above the share
-  // floor. The AGI run is the exception — mid-run, everyone comes for you.
-  const aggression =
-    s.agiProgress !== null
-      ? 1
-      : clamp((s.share - ECON.attackShareFloor) / ECON.attackShareRamp, 0, 1);
-
-  if (s.agiProgress !== null || (roll < 0.45 && aggression > 0)) {
-    const taken = clamp((0.4 + Math.random() * 0.7) * pressure * s.defenseMult * aggression, 0, s.share - 0.5);
-    if (taken > 0) {
-      s.share -= taken;
-      actor.share += taken;
-      pushLog(
-        s,
-        s.agiProgress !== null
-          ? `${actor.name} strikes while you're mid-run. −${taken.toFixed(1)}% market share.`
-          : `${actor.name} undercuts your pricing. −${taken.toFixed(1)}% market share.`,
-      );
-    }
-  } else if (s.openMarket > 0.5 && roll < 0.75) {
+  // Attacks on the player are announced plots; this is rivals growing and
+  // feeding on each other.
+  if (s.openMarket > 0.5 && Math.random() < 0.55) {
     const grabbed = Math.min((0.5 + Math.random() * 0.8) * actor.grow, s.openMarket);
     s.openMarket -= grabbed;
     actor.share += grabbed;
@@ -673,7 +637,7 @@ export function tickRivals(s: GameState): void {
 
   // Small rivals can fold outright.
   for (const r of a) {
-    if (r.share > 0.05 && r.share < 3.5 && Math.random() < 0.25) {
+    if (r.share > 0.05 && r.share < 3.5 && s.takeover?.target !== s.rivals.indexOf(r) && Math.random() < 0.25) {
       s.openMarket += r.share;
       pushLog(s, `${r.name} runs out of runway and folds. ${r.share.toFixed(1)}% returns to the open market.`);
       r.share = 0;
@@ -686,6 +650,7 @@ export function tickRivals(s: GameState): void {
       s,
       'loss',
       `${monopolist.name} hits ${MONOPOLY_SHARE}% market share and de-facto owns the industry. You're acquired for an amount described as 'symbolic.'`,
+      monopolist.name,
     );
   }
 }

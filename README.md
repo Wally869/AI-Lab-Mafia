@@ -27,10 +27,14 @@ src/lib/game/          Pure simulation — no DOM, no timers, no Svelte
   helpers.ts           Pure derived values (revenue, opex, demand, sell value, ...)
   effects.ts           Mutation primitives (log, heat, endGame, stealShare)
   events.ts            Choice-event table with effects
-  sim.ts               createGame, player actions, tickSecond, tickRivals
+  rivalry.ts           Announced attacks, grudges, contested takeovers
+  meta.ts              Founder profile: points, perks, nemesis, record
+  sim.ts               createGame, player actions, tick
+
+tools/                 Headless bots, rule tests and the balance report
 
 src/lib/controller.svelte.ts   Svelte 5 runes wrapper: owns reactive state,
-                               drives the interval loops, settles run outcomes,
+                               drives the clock, settles run outcomes,
                                persists founder points and autosaves the active
                                run to localStorage (restored on reload)
 
@@ -65,27 +69,37 @@ the server tick: clients send intents (`runOp`, `buyBuilding`, ...), the server
 applies them and broadcasts state. The only nondeterminism is `Math.random()`;
 swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 
-## Game systems (v0.6)
+## Game systems (v0.7)
 
-- Three currencies: cash (operations), research (progress), influence (dirty ops)
-- Compute allocation slider: inference (revenue) vs training (research)
-- Pricing slider: cheap (grow share, needs spare capacity) vs costly (max margin)
-- Demand scales with model generation and market share; under-serving causes churn,
-  and every lab leaks a trickle of share back to the contested open market
-- Model generations as committed training runs that lock compute; Gen 4 unlocks the AGI run
-- Heat: ops raise it, size and acquisitions raise it passively; 40+ taxes opex,
-  70+ taxes revenue, 100 = raid
-- Rivals with traits, capped retaliation, AGI progress, bankruptcy, and sabotage of
-  your runs; they ignore labs below 8% share (except during your AGI run)
-- Risky bribery (catch chance scales with heat), choice events, structural buys
-- Acquisitions gated at 10% share with an escalating antitrust premium
-- Founder points prestige: garage nobody → angel-backed → VC darling → unicorn → serial founder
-- Three ways to win, all racing the rival AGI clock: finish the AGI run (+100 pts),
-  consolidate the industry by acquisition or 60% share (+50 pts), or sell out (full value)
-- Loss conditions: rival AGI, rival 60% monopoly, bankruptcy, heat 100
+- Three currencies: cash (operations), research (progress), influence (dirty ops and defense)
+- Compute slider: inference (revenue) vs training (research)
+- Pricing slider: cheap (more demand, grows share) vs costly (more margin, less demand)
+- Model generations as training runs that lock compute; Gen 4 unlocks the AGI run
+- Heat: 40+ taxes opex, 70+ taxes revenue, 100 = raid
+- **Plots** (`rivalry.ts`): rivals announce every attack with a countdown and its exact cost.
+  Block it, trace it, or hit first. Fairness rule: what, how much and when are never
+  hidden; only *who* can be. Mood and favorite attack are the clues.
+- **Grudges:** hostile ops and false accusations make a rival attack more often
+- **Contested takeovers:** a bid takes 20s, and other rivals can outbid you
+- **Founder profile** (`meta.ts`): points, record, perks and a nemesis (the rival that beat you
+  last comes back angry; a real win pays revenge points)
+- **Prestige buys options, not an easier fight:** tiers give perk slots and a small head start,
+  against faster rivals
+- Endings: AGI run (+100), 60% share or absorbing everyone (+50), sale (full value),
+  loss (a quarter). Only growth beyond the starting kit has value
+- One clock: `tick()` drives everything. The game pauses when the tab is hidden
 
 ## Tuning
 
-All balance lives in `src/lib/game/constants.ts`. The intent: a first run usually
-ends in a sale, and tiers + the per-point global multiplier compound until the AGI
-run is genuinely winnable.
+Balance numbers live in `src/lib/game/constants.ts`. After changing them:
+
+```bash
+npm test                    # rule checks
+npm run balance             # win rates per tier, play style and missing mechanic
+npm run balance -- 0 4      # only these tiers
+```
+
+The report evolves strong bots per tier (an upper bound) and adds an "average player" bot.
+Targets: a first run is usually lost, runs last about 8 to 14 minutes, no single play style
+wins alone, and removing defense or sabotage hurts at most tiers. Bots react perfectly and
+never get bored, so playtests decide.
