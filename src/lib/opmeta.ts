@@ -1,6 +1,6 @@
 /** Display metadata for dirty ops, shared by the Ops tab and the target picker. */
 import { ECON } from './game/constants';
-import { acquisitionCost, aliveRivals, canAcquire, opInfluenceCost, prCost } from './game/helpers';
+import { acquisitionCost, aliveRivals, opInfluenceCost, prCost } from './game/helpers';
 import type { PlotKind } from './game/types';
 import type { GameState, OpKey, Rival } from './game/types';
 import { fmt } from './ui.svelte';
@@ -9,22 +9,35 @@ export interface OpMeta {
   key: OpKey;
   name: string;
   sub: string;
-  /** Base heat, shown after the heat-gain multiplier. Negative = cools you. */
+  /** Base heat, shown after the heat-gain multiplier. */
   heat?: number;
-  /** Whether the op needs a rival picked first. */
-  target: boolean;
-  tag?: string;
 }
 
-export const OP_META: OpMeta[] = [
-  { key: 'pr',    name: 'Marketing blitz', sub: 'grab share — open market first, then rivals',  heat: 2,  target: false, tag: 'instant' },
-  { key: 'poach', name: 'Poach team',      sub: 'steal share + research',                       heat: 6,  target: true },
-  { key: 'spy',   name: 'Espionage',       sub: 'steal research, target AGI −3',                heat: 10, target: true },
-  { key: 'smear', name: 'Smear',           sub: 'target bleeds share',                          heat: 12, target: true },
-  { key: 'sab',   name: 'Sabotage run',    sub: `target AGI −${ECON.sabotageAgi} · costs more each time`,      heat: 15, target: true },
-  { key: 'bribe', name: 'Bribe regulator', sub: '−30 heat... if it works',                                target: false, tag: 'self' },
-  { key: 'acq',   name: 'Hostile bid', sub: `buy a smaller rival · needs ${ECON.acqShareGate}% share · others may outbid you`, heat: 20, target: true },
+/** Ops aimed at the selected rival. */
+export const RIVAL_OPS: OpMeta[] = [
+  { key: 'poach', name: 'Poach team', sub: 'Take share and 25 research', heat: 6 },
+  { key: 'smear', name: 'Smear', sub: 'They lose share, you catch some', heat: 12 },
+  { key: 'spy', name: 'Espionage', sub: 'Steal research, their AGI −3%', heat: 10 },
+  { key: 'sab', name: 'Sabotage', sub: `Their AGI −${ECON.sabotageAgi}%`, heat: 15 },
+  { key: 'acq', name: 'Hostile bid', sub: 'Buy them out in 20s', heat: 20 },
 ];
+
+/** Ops without a target. */
+export const SELF_OPS: OpMeta[] = [
+  { key: 'pr', name: 'Marketing blitz', sub: 'Gain share right away', heat: 2 },
+  { key: 'bribe', name: 'Bribe regulator', sub: 'Heat −30, if it works' },
+];
+
+/** Why an op cannot run on this rival, or null when only the price is missing. */
+export function opBlocker(s: GameState, key: OpKey, r: Rival): string | null {
+  if (key === 'sab' && r.agi < 8) return 'Needs their AGI at 8%';
+  if (key === 'acq') {
+    if (s.takeover) return 'A bid is already running';
+    if (s.share < ECON.acqShareGate) return `Needs ${ECON.acqShareGate}% share`;
+    if (r.share >= s.share) return 'They are bigger than you';
+  }
+  return null;
+}
 
 /** Attack names, as shown in warnings and on the race board. */
 export const PLOT_NAMES: Record<PlotKind, string> = {
@@ -50,12 +63,4 @@ export function opHeatLabel(s: GameState, base: number): string {
   const v = base > 0 ? base * s.heatGainMult : base;
   const a = Math.abs(v);
   return `${v < 0 ? '−' : '+'}${Number.isInteger(a) ? a : a.toFixed(1)} heat`;
-}
-
-/** Whether a specific rival is a valid pick for a targeted op. */
-export function pickable(s: GameState, key: OpKey, r: Rival): boolean {
-  if (r.share <= 0.05) return false;
-  if (key === 'sab') return r.agi >= 8;
-  if (key === 'acq') return s.takeover === null && canAcquire(s, r) && s.cash >= acquisitionCost(s, r);
-  return true;
 }

@@ -1,8 +1,12 @@
-# AI Lab Mafia — race to AGI
+# AI Lab Mafia
 
-An idle/strategy game: grow an AI lab from a garage to an empire, balance inference
-revenue against training progress, run dirty ops on rival labs, and finish your AGI
-run before anyone else finishes theirs. Selling out is winning, just smaller.
+Two games about running an AI lab. They share a theme and nothing else: separate saves,
+rules and balance.
+
+- **Scaling Laws** (`#/standard`): a relaxed incremental. No enemies, no way to lose, earns
+  while closed, ends after a few hours.
+- **Mafia** (`#/mafia`): about ten minutes per run against four rival labs. Finish your AGI
+  run before anyone else finishes theirs. Selling out is winning, just smaller.
 
 Built with Svelte 5 (runes), TypeScript, Tailwind CSS v4, and Vite.
 
@@ -21,7 +25,7 @@ The simulation is deliberately split from the UI so the core can later be ported
 an authoritative server (e.g. the planned Rust multiplayer backend):
 
 ```
-src/lib/game/          Pure simulation — no DOM, no timers, no Svelte
+src/lib/game/          Mafia. Pure simulation — no DOM, no timers, no Svelte
   types.ts             GameState, Rival, FounderMeta, ...
   constants.ts         All balance numbers in one place
   helpers.ts           Pure derived values (revenue, opex, demand, sell value, ...)
@@ -38,38 +42,40 @@ src/lib/controller.svelte.ts   Svelte 5 runes wrapper: owns reactive state,
                                persists founder points and autosaves the active
                                run to localStorage (restored on reload)
 
-src/lib/ui.svelte.ts   UI-only state: active tab, open sheet, toast, and
-                       presentation settings (accent hue, juice, density,
-                       grid/list cards, number format), persisted separately
-src/lib/opmeta.ts      Shared display metadata for dirty ops
-src/lib/components/    Dumb view components; render state, forward intents
-src/App.svelte         Responsive shell
+src/lib/standard/      Scaling Laws. data.ts has every number and joke, sim.ts the rules
+src/lib/standard.svelte.ts     Its controller: real-time clock, saves, time away
+
+src/lib/ui.svelte.ts   Open sheet, active tab and settings, number formats
+src/lib/advice.ts      Mafia hints for quiet moments
+src/lib/opmeta.ts      Display metadata for dirty ops
+src/lib/components/    View components: render state, forward intents
+src/lib/{Home,Mafia,Standard}.svelte   The three pages
+src/App.svelte         Hash router
 ```
 
 ## UI
 
-One component set, two layouts on a 768px breakpoint (design system in
-`src/app.css`, ported from the mobile redesign in `refs/`):
+Design system in `src/app.css`, one breakpoint at 900px.
 
-- **Mobile**: full-bleed app — app bar, resource + race strips, a stock-style
-  wire-taps ticker (tap for the full feed), tabbed body (Lab / Build / Ops /
-  Race), dock with the tap-to-earn prompt button and event alerts, bottom
-  sheets for events, target picking, company (sell), and settings.
-- **Desktop (≥768px)**: same header and ticker, then every panel at once —
-  4 columns at ≥1200px (Lab + dock | Build | Ops | Race), height-locked so the
-  page never scrolls. Sheets render as centered modals; the tab bar disappears.
+Mafia puts the opponents first, from top to bottom: status, rivals, situation, your lab.
 
-`refs/port-plan.md` documents the feature-parity contract the redesign was
-built against.
+- **Situation box:** the only place that asks for a decision. Attacks, events and
+  counter-bids appear there with their buttons, one at a time (`needsDecision()`).
+- **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
+- **Rival files:** a popup with bio, mood, favorite attack and attacks traced to them. For an
+  unknown attacker it compares both suspects. Any open popup pauses the clock.
+- **Phone:** a Rivals tab and a Lab tab. The situation box is visible in both.
 
-Every sim function has the shape `(state: GameState, ...args) => void` and mutates
+Scaling Laws shows a panel only when it starts to matter.
+
+Every Mafia sim function has the shape `(state: GameState, ...args) => void` and mutates
 the state it is given. The controller owns the only `$state` instance, so Svelte's
 deep reactivity picks up every mutation. For multiplayer, the same functions become
 the server tick: clients send intents (`runOp`, `buyBuilding`, ...), the server
 applies them and broadcasts state. The only nondeterminism is `Math.random()`;
 swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 
-## Game systems (v0.7)
+## Mafia systems
 
 - Three currencies: cash (operations), research (progress), influence (dirty ops and defense)
 - Compute slider: inference (revenue) vs training (research)
@@ -79,6 +85,8 @@ swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 - **Plots** (`rivalry.ts`): rivals announce every attack with a countdown and its exact cost.
   Block it, trace it, or hit first. Fairness rule: what, how much and when are never
   hidden; only *who* can be. Mood and favorite attack are the clues.
+- **Emboldened rivals:** each attack that lands makes the next one 35% stronger, until you
+  block or hit back
 - **Grudges:** hostile ops and false accusations make a rival attack more often
 - **Contested takeovers:** a bid takes 20s, and other rivals can outbid you
 - **Founder profile** (`meta.ts`): points, record, perks and a nemesis (the rival that beat you
@@ -89,14 +97,25 @@ swap it for a seeded RNG carried on `GameState` if you need replay/verification.
   loss (a quarter). Only growth beyond the starting kit has value
 - One clock: `tick()` drives everything. The game pauses when the tab is hidden
 
+## Scaling Laws systems
+
+- Prompts and hardware make cash. The slider splits compute between customers and research
+- Twelve models: each multiplies output and opens hardware and projects. The last is the ending
+- Hardware output doubles at 10, 25, 50, 100, 200, 300 and 400 owned
+- Crunch time: everything x3 for a short time
+- Publishing (from model 5) resets the lab for citations: a permanent bonus, plus
+  breakthroughs. Spending citations does not lower the bonus
+
 ## Tuning
 
-Balance numbers live in `src/lib/game/constants.ts`. After changing them:
+Balance numbers live in `src/lib/game/constants.ts` and `src/lib/standard/data.ts`. After
+changing them:
 
 ```bash
 npm test                    # rule checks
 npm run balance             # win rates per tier, play style and missing mechanic
 npm run balance -- 0 4      # only these tiers
+npm run pacing              # how long Scaling Laws takes, per play style
 ```
 
 The report evolves strong bots per tier (an upper bound) and adds an "average player" bot.

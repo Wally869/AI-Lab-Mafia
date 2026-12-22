@@ -52,6 +52,9 @@ export const PLOTS = {
   /** Chance an attacker is unidentified. */
   unknownChance: 0.5,
   signatureWeight: 3,
+  /** Each attack that lands makes the next one this much stronger, until the player pushes back. */
+  emboldenPerHit: 0.35,
+  emboldenMaxHits: 4,
   traceCost: 8,
   blockInfluence: { leak: 6, sabotage: 9 },
   strikeCost: 20,
@@ -189,12 +192,16 @@ export const ECON = {
 
 /** `defense` divides damage: above 1 is tough, below 1 is soft. */
 export const RIVAL_DEFS: {
-  name: string; color: string; trait: string; grow: number; retaliation: number; defense: number; signature: PlotKind;
+  name: string; color: string; trait: string; grow: number; retaliation: number; defense: number; signature: PlotKind; bio: string;
 }[] = [
-  { name: 'OpenMind',       color: '#9D8DF7', trait: 'vindictive',    grow: 1.3, retaliation: 1,   defense: 1,   signature: 'headhunt' },
-  { name: 'DeepFathom',     color: '#3FBF92', trait: 'fortified',     grow: 0.9, retaliation: 0.3, defense: 1.5, signature: 'sabotage' },
-  { name: 'Misanthropic',   color: '#E8744A', trait: 'sanctimonious', grow: 1.1, retaliation: 0.6, defense: 1,   signature: 'leak' },
-  { name: 'Mistral Valley', color: '#5CA5F2', trait: 'scrappy',       grow: 1.7, retaliation: 0.2, defense: 0.8, signature: 'undercut' },
+  { name: 'OpenMind',       color: '#9D8DF7', trait: 'vindictive',    grow: 1.3, retaliation: 1,   defense: 1,   signature: 'headhunt',
+    bio: 'Dropped the word open from everything except the name. Never forgets an insult.' },
+  { name: 'DeepFathom',     color: '#3FBF92', trait: 'fortified',     grow: 0.9, retaliation: 0.3, defense: 1.5, signature: 'sabotage',
+    bio: 'Old money, deep basements, excellent locks. Slow to anger, and very quiet about it.' },
+  { name: 'Misanthropic',   color: '#E8744A', trait: 'sanctimonious', grow: 1.1, retaliation: 0.6, defense: 1,   signature: 'leak',
+    bio: 'Safety first, says the brochure. The lobbying budget is larger than the safety team.' },
+  { name: 'Mistral Valley', color: '#5CA5F2', trait: 'scrappy',       grow: 1.7, retaliation: 0.2, defense: 0.8, signature: 'undercut',
+    bio: 'Small, cheap and everywhere. Gives the model away and dares you to match it.' },
 ];
 
 export const RIVAL_START_SHARES = [30, 22, 18, 12];
@@ -208,7 +215,9 @@ export const SHARE_MILESTONES = [10, 20, 30, 40, 50];
 export const MILESTONE_INFLUENCE = 15;
 
 /** Seconds before an event auto-resolves to its last option. */
-export const EVENT_SECONDS = 18;
+export const EVENT_SECONDS = 15;
+/** No events while a new founder is still finding the buttons. */
+export const EVENT_GRACE_SECONDS = 45;
 
 export const TICK_MS = 1000;
 /** Rival and event cadence, in game seconds. */

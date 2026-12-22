@@ -20,16 +20,14 @@
 
 <div class="onboarding">
   <div class="panel" role="dialog" aria-modal="true" aria-label="How to play">
-    <h3><b>AI LAB MAFIA</b> <span>/ race to AGI</span></h3>
-    <p class="lead">Grow an AI lab from a garage to an empire — and finish your AGI run before any rival finishes theirs.</p>
+    <h3><b>Mafia</b></h3>
+    <p class="lead">Ten minutes, four rival labs, no rules. Reach AGI before they do.</p>
 
     <ul>
-      <li><b>Earn.</b> Slide compute toward inference for cash, toward training for research. Cheap pricing grows market share — if you can serve the demand.</li>
-      <li><b>Advance.</b> Research buys upgrades and trains the next model generation. Gen 4 unlocks the AGI run.</li>
-      <li><b>Fight dirty.</b> Poach, smear, sabotage, bribe. Dirty ops and sheer size raise heat — at 100, you're raided.</li>
-      <li><b>Watch your back.</b> Rivals announce every attack with a countdown. Block it, trace it, or hit first. Accuse the wrong lab and you make an enemy.</li>
-      <li><b>Win.</b> Achieve AGI, hit 60% market share, or absorb every rival. Selling out is winning, just smaller.</li>
-      <li><b>Prestige.</b> Every ending banks founder points. They carry over and unlock perk slots — but rivals get faster too. Lose to a rival and they become your nemesis.</li>
+      <li><b>Run the lab.</b> Compute serves customers for cash, or does research. Research trains better models. Gen 4 opens the AGI run.</li>
+      <li><b>Pick a rival and hurt them.</b> Poach, smear, spy, sabotage, or buy them out. Dirty work raises heat. At 100 you are raided.</li>
+      <li><b>Watch the middle of the screen.</b> Every attack on you is announced there. Block it, trace it, or hit first. Ignore them and the next one is stronger.</li>
+      <li><b>Win.</b> Reach AGI, take 60% of the market, or own every rival. You can also sell and bank points. Expect to lose the first time.</li>
     </ul>
 
     <label class="field-label" for="lab-name">Name your lab</label>
@@ -41,6 +39,6 @@
     <button class="btn full" disabled={name.trim().length === 0} onclick={() => g.completeOnboarding(name)}>
       {g.state.ticks > 0 ? 'Back to' : 'Found'} {name.trim() || 'the company'}
     </button>
-    <p class="fine">The game is paused while this is open. Progress persists in your browser.</p>
+    <p class="fine">The game is paused while this is open.</p>
   </div>
 </div>

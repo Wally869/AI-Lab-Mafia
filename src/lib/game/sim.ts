@@ -8,6 +8,7 @@ import {
   AGI_RUN,
   BUILDINGS,
   ECON,
+  EVENT_GRACE_SECONDS,
   EVENT_SECONDS,
   MILESTONE_INFLUENCE,
   MONOPOLY_SHARE,
@@ -44,7 +45,7 @@ import {
   tierIndex,
   totalCompute,
 } from './helpers';
-import { launchTakeover, maybeAnnouncePlot, provoke, tickPlot, tickTakeover } from './rivalry';
+import { launchTakeover, maybeAnnouncePlot, needsDecision, provoke, tickPlot, tickTakeover } from './rivalry';
 import type { FounderMeta, GameState, OpKey, PerkKey, Rival, StructuralKey } from './types';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -60,6 +61,7 @@ export function createGame(meta: FounderMeta): GameState {
     ...d,
     share: RIVAL_START_SHARES[i],
     agi: 0,
+    caught: [],
     warnedAgi50: false,
     warnedAgi80: false,
     warnedShare45: false,
@@ -123,6 +125,7 @@ export function createGame(meta: FounderMeta): GameState {
     startGen: 1,
     plot: null,
     plotCooldown: 0,
+    unanswered: 0,
     takeover: null,
     event: null,
     log: [],
@@ -402,7 +405,7 @@ export function resolveEvent(s: GameState, optionIndex: number): void {
 }
 
 export function maybeSpawnEvent(s: GameState): void {
-  if (s.ended || s.event || Math.random() > 0.5) return;
+  if (s.ended || needsDecision(s) || s.ticks < EVENT_GRACE_SECONDS || Math.random() > 0.5) return;
   s.event = { index: Math.floor(Math.random() * EVENTS.length), secondsLeft: EVENT_SECONDS };
 }
 

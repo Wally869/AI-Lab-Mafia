@@ -19,6 +19,9 @@ export interface Rival {
   retaliation: number;
   /** Signature move: a clue when an attacker is unidentified. */
   signature: PlotKind;
+  bio: string;
+  /** Attacks this run that were traced back to this lab. */
+  caught: PlotKind[];
   /** Anger at the player [0,100]. Angry rivals attack more, and attack small labs too. */
   grudge: number;
   /** Won the player's last lost run and has come back to gloat. */
@@ -177,6 +180,8 @@ export interface GameState {
   plot: Plot | null;
   /** Seconds until rivals may announce another attack. */
   plotCooldown: number;
+  /** Attacks that landed since the last block or strike. */
+  unanswered: number;
   takeover: Takeover | null;
 
   event: ActiveEvent | null;

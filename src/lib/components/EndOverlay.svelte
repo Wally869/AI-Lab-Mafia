@@ -51,7 +51,7 @@
       {#if perkSlots(g.meta.points) > 0}<PerkPicker {g} />{/if}
       <div class="actions">
         <button class="btn full" onclick={g.restart}>Found a new company</button>
-        <button class="btn sm" onclick={copyResult}>{copied ? 'Copied!' : 'Copy result'}</button>
+        <button class="btn" onclick={copyResult}>{copied ? 'Copied!' : 'Copy result'}</button>
       </div>
     </div>
   </div>

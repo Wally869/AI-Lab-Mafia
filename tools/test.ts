@@ -7,6 +7,7 @@ import { newMeta, parseMeta, settleRun, togglePerk } from '../src/lib/game/meta'
 import { blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
 import { createGame, tick } from '../src/lib/game/sim';
 import type { GameState, PlotKind } from '../src/lib/game/types';
+import * as L from '../src/lib/standard/sim';
 import { BASE, play, setSeed } from './bot';
 
 let count = 0;
@@ -166,6 +167,82 @@ test('200 bot runs: numbers stay finite and share is conserved', () => {
     for (const v of [s.cash, s.research, s.influence, s.share, s.heat, playerAgi(s)]) assert.ok(Number.isFinite(v) && v >= 0, `run ${i}`);
     assert.ok(Math.abs(total(s) - 100) < 1e-6, `run ${i} share ${total(s)}`);
   }
+});
+
+test('a file only records attacks the player could identify', () => {
+  const s = rich();
+  plot(s, 'leak', 5);
+  blockPlot(s);
+  assert.deepEqual(s.rivals[0].caught, []);
+  plot(s, 'leak', 5);
+  strikeFirst(s, 0);
+  assert.deepEqual(s.rivals[0].caught, ['leak']);
+});
+
+test('ignored attacks embolden rivals until the player pushes back', () => {
+  const s = rich();
+  plot(s, 'leak', 5);
+  tickPlot(s);
+  assert.equal(s.unanswered, 1);
+  plot(s, 'leak', 5);
+  blockPlot(s);
+  assert.equal(s.unanswered, 0);
+});
+
+test('attacks, events and counter-bids never overlap', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    setSeed(seed);
+    const s = rich();
+    s.share = 25;
+    for (let i = 0; i < 400 && !s.ended; i++) {
+      if (!s.takeover && i % 40 === 0) launchTakeover(s, s.rivals[3]);
+      tick(s);
+      const open = [s.plot, s.event, s.takeover?.bidder ?? null].filter((x) => x !== null).length;
+      assert.ok(open <= 1, `seed ${seed}, second ${i}`);
+    }
+  }
+});
+
+test('scaling laws: buying the maximum never overspends', () => {
+  const s = L.newLab();
+  for (const cash of [12, 100, 5e3, 1e6, 3.3e9]) {
+    s.cash = cash;
+    const n = L.affordable(s, 0);
+    assert.ok(n >= 1 && L.hardwareCost(s, 0, n) <= cash && L.hardwareCost(s, 0, n + 1) > cash, String(cash));
+    L.buyHardware(s, 0, n);
+    assert.ok(s.cash >= 0);
+    s.owned[0] = 0;
+  }
+});
+
+test('scaling laws: publishing keeps citations and breakthroughs, and pays once', () => {
+  const s = L.newLab();
+  Object.assign(s, { model: 6, runResearch: 1e9, cash: 1e6, projects: ['p1'], citations: 10 });
+  L.buyBreakthrough(s, 'b2');
+  const gain = L.citationsFor(s);
+  assert.ok(gain > 0 && L.publish(s));
+  assert.equal(s.citations, 10 + gain);
+  assert.deepEqual([s.model, s.owned[0], s.cash, s.projects.length, s.breakthroughs.length], [2, 10, 0, 0, 1]);
+  assert.equal(L.publish(s), false);
+});
+
+test('scaling laws: time away is capped and pays half without the night shift', () => {
+  const s = L.newLab();
+  s.owned[0] = 5;
+  const rate = L.cashRate(s);
+  assert.ok(Math.abs(L.away(s, 3600).cash - rate * 1800) < 1e-6);
+  assert.equal(L.away(s, 1e9).seconds, 8 * 3600);
+  assert.equal(L.away(s, -50).cash, 0);
+});
+
+test('scaling laws: the ending needs the player, and saves survive', () => {
+  const s = L.newLab();
+  Object.assign(s, { model: 11, research: 1e30, breakthroughs: ['b8'] });
+  L.step(s, 1);
+  assert.equal(s.finishedAt, null);
+  assert.ok(L.trainModel(s) && s.finishedAt !== null);
+  assert.deepEqual(L.parseLab(JSON.parse(JSON.stringify(s))), s);
+  for (const bad of [null, 'x', { cash: 'a' }, { owned: 3 }]) assert.equal(L.parseLab(bad), null);
 });
 
 console.log(`\n${count} passed`);
