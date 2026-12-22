@@ -177,6 +177,8 @@ export interface GameState {
   plot: Plot | null;
   /** Seconds until rivals may announce another attack. */
   plotCooldown: number;
+  /** Attacks that landed since the last block or strike. */
+  unanswered: number;
   takeover: Takeover | null;
 
   event: ActiveEvent | null;

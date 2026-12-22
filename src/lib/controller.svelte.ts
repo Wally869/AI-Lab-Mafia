@@ -18,10 +18,10 @@ import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey } from './ga
 const STORAGE_KEY = 'ai-lab-mafia.founder';
 const RUN_KEY = 'ai-lab-mafia.run';
 /** Bump when GameState's shape changes so stale saves are discarded. */
-const RUN_VERSION = 2;
+const RUN_VERSION = 3;
 const RUN_SAVE_SECONDS = 5;
 
-function loadMeta(): FounderMeta {
+export function loadMeta(): FounderMeta {
   try {
     return parseMeta(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
   } catch {
@@ -117,6 +117,12 @@ export class GameController {
     clearInterval(this.#timer);
     window.removeEventListener('pagehide', this.#persistRun);
     document.removeEventListener('visibilitychange', this.#pauseWhenHidden);
+  }
+
+  /** Save and stop: the player goes back to the start page. */
+  leave(): void {
+    this.#persistRun();
+    this.stop();
   }
 
   togglePause = (): void => {

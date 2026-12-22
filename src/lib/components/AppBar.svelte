@@ -7,24 +7,20 @@
   let { g }: { g: GameController } = $props();
 
   const tier = $derived(TIERS[tierIndex(g.meta.points)]);
-  const next = $derived(TIERS[tierIndex(g.meta.points) + 1]);
 </script>
 
 <header class="appbar">
+  <a class="icon-btn" href="#/" aria-label="Back to the start page">‹</a>
   <div class="identity">
-    <div class="app-title"><b>AI LAB MAFIA</b> <span>/ race to AGI</span></div>
-    <div class="app-subtitle">
-      {g.meta.labName || 'Your lab'} · {tier.name} · run {g.meta.runs}
-      {#if next}· next tier in {next.min - g.meta.points} pts{:else}· max tier{/if}
-    </div>
+    <h1><b>{g.meta.labName || 'Your lab'}</b></h1>
+    <p>Mafia · {tier.name} · run {g.state.runNumber}</p>
   </div>
-  <button class="founder-pts" onclick={() => ui.open({ kind: 'company' })} aria-label="Founder profile">
-    <span class="pts-arrow">▲</span>
-    <span><span class="pts-value num">{g.meta.points}</span> <span class="pts-label">founder pts</span></span>
+  <button class="pill" onclick={() => (ui.sheet = 'profile')} aria-label="Founder profile"><b class="num">{g.meta.points}</b> pts</button>
+  <button class="icon-btn" onclick={g.togglePause} disabled={g.state.ended} aria-label="Pause" title="Pause (P)">
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><rect x="3" y="2" width="3.5" height="12" /><rect x="9.5" y="2" width="3.5" height="12" /></svg>
   </button>
-  <button class="icon-btn" onclick={g.togglePause} disabled={g.state.ended} aria-label="Pause" title="Pause (P)">❚❚</button>
   <button class="icon-btn" onclick={() => (g.showOnboarding = true)} aria-label="How to play">?</button>
-  <button class="icon-btn" onclick={() => ui.open({ kind: 'settings' })} aria-label="Settings">
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 110-4h.09A1.65 1.65 0 004.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V2a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H22a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"></path></svg>
+  <button class="icon-btn" onclick={() => (ui.sheet = 'settings')} aria-label="Settings">
+    <svg viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" stroke-width="1.6"><path d="M1 4h14M1 12h14" /><circle cx="5" cy="4" r="2" fill="var(--s1)" /><circle cx="11" cy="12" r="2" fill="var(--s1)" /></svg>
   </button>
 </header>

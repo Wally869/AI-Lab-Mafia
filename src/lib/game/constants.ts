@@ -52,6 +52,9 @@ export const PLOTS = {
   /** Chance an attacker is unidentified. */
   unknownChance: 0.5,
   signatureWeight: 3,
+  /** Each attack that lands makes the next one this much stronger, until the player pushes back. */
+  emboldenPerHit: 0.35,
+  emboldenMaxHits: 4,
   traceCost: 8,
   blockInfluence: { leak: 6, sabotage: 9 },
   strikeCost: 20,
@@ -208,7 +211,9 @@ export const SHARE_MILESTONES = [10, 20, 30, 40, 50];
 export const MILESTONE_INFLUENCE = 15;
 
 /** Seconds before an event auto-resolves to its last option. */
-export const EVENT_SECONDS = 18;
+export const EVENT_SECONDS = 15;
+/** No events while a new founder is still finding the buttons. */
+export const EVENT_GRACE_SECONDS = 45;
 
 export const TICK_MS = 1000;
 /** Rival and event cadence, in game seconds. */

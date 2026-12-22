@@ -61,8 +61,16 @@ function rollPower(s: GameState, kind: PlotKind, aggr: number): number {
   }
 }
 
+/**
+ * Something is waiting for an answer. Attacks, events and counter-bids never
+ * overlap, so the player has one decision at a time.
+ */
+export function needsDecision(s: GameState): boolean {
+  return s.plot !== null || s.event !== null || (s.takeover !== null && s.takeover.bidder !== null);
+}
+
 export function maybeAnnouncePlot(s: GameState): void {
-  if (s.ended || s.plot || s.plotCooldown > 0 || s.ticks < PLOTS.graceSeconds) return;
+  if (s.ended || needsDecision(s) || s.plotCooldown > 0 || s.ticks < PLOTS.graceSeconds) return;
   const aggr = aggression(s);
   if (Math.random() > PLOTS.chance * aggr) return;
   const pool = s.rivals.map((r, i) => ({ r, i })).filter(({ r }) => alive(r));
@@ -83,7 +91,9 @@ export function maybeAnnouncePlot(s: GameState): void {
     : [actor.i, others[Math.floor(Math.random() * others.length)].i].sort((a, b) => a - b);
   const total =
     (s.agiProgress !== null ? PLOTS.warnSecondsRun : PLOTS.warnSeconds) + (insider ? PERK.insiderSeconds : 0);
-  s.plot = { kind, actor: actor.i, known, suspects, power: rollPower(s, kind, aggr), secondsLeft: total, total };
+  const bold = 1 + PLOTS.emboldenPerHit * Math.min(s.unanswered, PLOTS.emboldenMaxHits);
+  const power = Math.round(rollPower(s, kind, aggr) * bold * 10) / 10;
+  s.plot = { kind, actor: actor.i, known, suspects, power, secondsLeft: total, total };
 }
 
 /** What lands if the player does nothing. Same numbers landPlot() applies. */
@@ -132,6 +142,7 @@ export function blockPlot(s: GameState): void {
     leak: 'The story is quietly withdrawn for "further fact-checking".',
     sabotage: 'Your guards find the contractor in a server cage. He claims to be lost.',
   };
+  s.unanswered = 0;
   pushLog(s, `BLOCKED: ${text[s.plot.kind]}`);
   closePlot(s);
 }
@@ -171,6 +182,7 @@ export function strikeFirst(s: GameState, suspect: number): void {
     pushLog(s, `WRONG LAB. ${r.name} had nothing to do with it, and is now out for you. It was ${s.rivals[p.actor].name}.`);
     return;
   }
+  s.unanswered = 0;
   const taken = Math.min(PLOTS.strikeShare / r.defense, r.share);
   r.share -= taken;
   s.share += taken;
@@ -185,6 +197,7 @@ function landPlot(s: GameState, p: Plot): void {
   // The cause and the cost are always stated, even when the culprit is not.
   const who = p.known ? actor.name : 'An unidentified lab';
   const stakes = plotStakes(s, p);
+  s.unanswered += 1;
   switch (p.kind) {
     case 'undercut': {
       const lost = Math.min(p.power, Math.max(0, s.share - 0.5));
@@ -339,7 +352,7 @@ export function tickTakeover(s: GameState): void {
 
   const maxRounds = hasPerk(s, 'raider') ? 1 : TAKEOVER.maxRounds;
   const early = t.secondsLeft <= t.total - 3;
-  if (t.bidder === null && t.rounds < maxRounds && early && Math.random() < TAKEOVER.counterChance) {
+  if (!needsDecision(s) && t.rounds < maxRounds && early && Math.random() < TAKEOVER.counterChance) {
     const pool = s.rivals
       .map((r, i) => ({ r, i }))
       .filter(({ r, i }) => i !== t.target && alive(r) && r.share + target.share * TAKEOVER.retention < TAKEOVER.bidderShareCap);
