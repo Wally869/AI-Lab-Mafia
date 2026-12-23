@@ -31,6 +31,7 @@ src/lib/game/          Mafia. Pure simulation — no DOM, no timers, no Svelte
   helpers.ts           Pure derived values (revenue, opex, demand, sell value, ...)
   effects.ts           Mutation primitives (log, heat, endGame, stealShare)
   events.ts            Choice-event table, prices and odds
+  decisions.ts         One typed shape for everything the player must answer, default included
   rivalry.ts           Announced attacks, grudges, contested takeovers
   world.ts             Singularity stages, incidents, feuds between rivals
   meta.ts              Founder profile: points, perks, nemesis, record

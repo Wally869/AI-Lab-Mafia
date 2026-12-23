@@ -5,8 +5,9 @@ import { addRivalHeat, endGame, pushLog } from '../src/lib/game/effects';
 import { playerAgi, settlementPreview } from '../src/lib/game/helpers';
 import { newMeta, parseMeta, settleRun, togglePerk } from '../src/lib/game/meta';
 import { effectParts, EVENTS, optionPrice, resolveEvent } from '../src/lib/game/events';
+import { decide, decisions } from '../src/lib/game/decisions';
 import { openDecisions, resolveFeud } from '../src/lib/game/world';
-import { blockCost, blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { blockCost, blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, takeHit, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
 import { createGame, tick } from '../src/lib/game/sim';
 import type { GameState, PlotKind } from '../src/lib/game/types';
 import { DATA } from '../src/lib/standard/data';
@@ -213,6 +214,36 @@ test('takeover: win, counter-bid, raise, lose', () => {
   assert.equal(lost.rivals[target].share, 0);
   assert.ok(lost.rivals[1].share > 22);
   assert.equal(lost.acquisitions, 0);
+});
+
+test('every decision has a free default that does what the clock does', () => {
+  const setups: [string, (s: GameState) => void][] = [
+    ...(['undercut', 'headhunt', 'leak', 'sabotage'] as const).map((k): [string, (s: GameState) => void] => [k, (s) => { s.agiProgress = 50; plot(s, k, 10); }]),
+    ['bid', (s) => { launchTakeover(s, s.rivals[1]); s.takeover!.bidder = 2; s.takeover!.secondsLeft = 1; }],
+    ['feud', (s) => { s.feud = { attacker: 1, victim: 2, kind: 'share', power: 2, secondsLeft: 1 }; }],
+    ...EVENTS.map((e): [string, (s: GameState) => void] => [e.id, (s) => { s.event = { id: e.id, secondsLeft: 1 }; }]),
+  ];
+  for (const [name, open] of setups) {
+    const s = rich();
+    open(s);
+    const [d, ...rest] = decisions(s);
+    assert.equal(rest.length, 0, name);
+    assert.ok(d.fallback.results.every((r) => r.parts.length > 0), name);
+    const [cash, inf] = [s.cash, s.influence];
+    decide(s, d.id, d.fallback.key);
+    assert.equal(decisions(s).length, 0, name);
+    assert.ok(s.cash >= cash && s.influence >= inf, `${name}: the default costs something`);
+  }
+});
+
+test('taking the hit does the same as running out of time', () => {
+  const [now, later] = [rich(), rich()];
+  for (const s of [now, later]) plot(s, 'leak', 10);
+  takeHit(now);
+  tickPlot(later);
+  assert.equal(now.plot, null);
+  assert.deepEqual([now.heat, now.unanswered, now.plotCooldown], [later.heat, later.unanswered, later.plotCooldown]);
+  assert.equal(now.unanswered, 1);
 });
 
 test('nemesis: set by a loss, angry next run, cleared by a real win', () => {

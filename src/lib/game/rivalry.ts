@@ -88,11 +88,14 @@ export function maybeAnnouncePlot(s: GameState): void {
   const warn =
     (s.agiProgress !== null ? PLOTS.warnSecondsRun : PLOTS.warnSeconds) + (insider ? PERK.insiderSeconds : 0) + s.tech.intel;
   const total = kind === 'sabotage' ? Math.min(warn, left - 1) : warn;
-  const bold = 1 + PLOTS.emboldenPerHit * Math.min(s.unanswered, PLOTS.emboldenMaxHits);
+  const bold = boldness(s.unanswered);
   const power = Math.round(rollPower(s, kind, aggr) * bold * 10) / 10;
   s.plot = { kind, actor: actor.i, known, suspects, power, secondsLeft: total, total };
   if (known) actor.r.doing = 'Attacking you';
 }
+
+/** How much stronger attacks are after this many got through in a row. */
+export const boldness = (hits: number): number => 1 + PLOTS.emboldenPerHit * Math.min(hits, PLOTS.emboldenMaxHits);
 
 /** What lands if the player does nothing. Same numbers landPlot() applies. */
 export function plotStakes(s: GameState, p: Plot): string {
@@ -235,6 +238,13 @@ function landPlot(s: GameState, p: Plot): void {
   }
 }
 
+/** Let the attack land now instead of waiting for the clock. */
+export function takeHit(s: GameState): void {
+  if (!s.plot || s.ended) return;
+  landPlot(s, s.plot);
+  closePlot(s);
+}
+
 export function tickPlot(s: GameState): void {
   if (s.plotCooldown > 0) s.plotCooldown -= 1;
   const p = s.plot;
@@ -246,10 +256,7 @@ export function tickPlot(s: GameState): void {
     return;
   }
   p.secondsLeft -= 1;
-  if (p.secondsLeft <= 0) {
-    landPlot(s, p);
-    closePlot(s);
-  }
+  if (p.secondsLeft <= 0) takeHit(s);
 }
 
 // ---------------------------------------------------------------------------

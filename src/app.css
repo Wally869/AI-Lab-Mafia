@@ -404,6 +404,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   .situation.extra { display: none; }
   .sit-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .act b { gap: 4px; }
+  .act:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .default { padding: 0 4px; font-size: 9px; }
   .mafia .bottom { position: sticky; bottom: 0; margin-top: auto; background: var(--bg); z-index: 5; }
   .mafia .tab { flex: 1; font-size: 12px; text-transform: capitalize; }

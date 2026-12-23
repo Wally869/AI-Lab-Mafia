@@ -1,7 +1,6 @@
 /** Display metadata for dirty ops, shared by the Ops tab and the target picker. */
 import { ECON } from './game/constants';
 import { acquisitionCost, aliveRivals, opInfluenceCost, prCost, spyGain } from './game/helpers';
-import type { PlotKind } from './game/types';
 import type { GameState, OpKey, Rival, TechKey } from './game/types';
 import { fmt } from './ui.svelte';
 
@@ -56,14 +55,6 @@ export function opBlocker(s: GameState, key: OpKey, r: Rival): string | null {
   }
   return null;
 }
-
-/** Attack names, as shown in warnings and on the race board. */
-export const PLOT_NAMES: Record<PlotKind, string> = {
-  undercut: 'Price war',
-  headhunt: 'Headhunting',
-  leak: 'Leak to regulators',
-  sabotage: 'Sabotage',
-};
 
 export function opCostLabel(s: GameState, key: OpKey, target?: Rival): string {
   if (key === 'pr') return `$${fmt(prCost(s))}`;

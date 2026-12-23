@@ -1,6 +1,7 @@
 import { TICK_MS } from './game/constants';
 import { newMeta, parseMeta, settleRun, togglePerk } from './game/meta';
-import { blockPlot, raiseBid, strikeFirst, tracePlot, walkAway } from './game/rivalry';
+import { decide } from './game/decisions';
+import { walkAway } from './game/rivalry';
 import {
   answerPrompt,
   buyBuilding,
@@ -8,15 +9,13 @@ import {
   buyStructural,
   createGame,
   buyTech,
-  resolveEvent,
   runOp,
   sellCompany,
   startTraining,
   tick,
 } from './game/sim';
 import { ui } from './ui.svelte';
-import { resolveFeud } from './game/world';
-import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey, TechKey, FeudChoice } from './game/types';
+import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey, TechKey } from './game/types';
 
 const STORAGE_KEY = 'ai-lab-mafia.founder';
 const RUN_KEY = 'ai-lab-mafia.run';
@@ -155,14 +154,9 @@ export class GameController {
   runOp = (key: OpKey) => this.#withSettle((s) => runOp(s, key));
   buyStructural = (key: StructuralKey) => this.#withSettle((s) => buyStructural(s, key));
   sellCompany = () => this.#withSettle(sellCompany);
-  blockPlot = () => this.#withSettle(blockPlot);
-  tracePlot = () => this.#withSettle(tracePlot);
-  strikeFirst = () => this.#withSettle(strikeFirst);
   buyTech = (key: TechKey) => this.#withSettle((s) => buyTech(s, key));
-  resolveFeud = (c: FeudChoice) => this.#withSettle((s) => resolveFeud(s, c));
-  raiseBid = () => this.#withSettle(raiseBid);
+  decide = (id: string, key: string) => this.#withSettle((s) => decide(s, id, key));
   walkAway = () => this.#withSettle(walkAway);
-  resolveEvent = (i: number) => this.#withSettle((s) => resolveEvent(s, i));
   setTarget = (i: number) => {
     this.state.targetIdx = i;
   };

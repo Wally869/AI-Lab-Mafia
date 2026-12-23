@@ -266,3 +266,11 @@ export const EVENT_GRACE_SECONDS = 45;
 export const TICK_MS = 1000;
 /** Rival cadence, in game seconds. */
 export const RIVAL_TICK_SECONDS = 5;
+
+/** Attack names, as shown in warnings and on the race board. */
+export const PLOT_NAMES: Record<PlotKind, string> = {
+  undercut: 'Price war',
+  headhunt: 'Headhunting',
+  leak: 'Leak to regulators',
+  sabotage: 'Sabotage',
+};
