@@ -69,7 +69,7 @@
 
 {#snippet who(i: number)}<span class="who" style:--c={s.rivals[i].color}><RivalIcon name={s.rivals[i].name} size={15} />{s.rivals[i].name}</span>{/snippet}
 {#snippet byDefault()}<span class="default" title="Happens when the time runs out">Default</span>{/snippet}
-{#snippet clock(left: number, of: number)}<i class="sit-clock" style:width="{Math.min(100, (left / of) * 100)}%"></i>{/snippet}
+{#snippet clock(left: number, of: number)}<i class="sit-clock" style:--from="{Math.min(100, (left / of) * 100)}%" style:--to="{Math.min(100, ((left - 1) / of) * 100)}%"></i>{/snippet}
 
 <section class="situations" class:two={open > 0} aria-label="Situation" bind:this={root}>
   {#each open > 0 ? slots : [null] as id, side (id ?? `tip-${side}`)}
