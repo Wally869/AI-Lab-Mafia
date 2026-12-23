@@ -153,6 +153,16 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .pause-screen b { font: 700 26px var(--disp); }
 .pause-screen span { color: var(--mut); }
 
+.standard .note + .buy { margin-top: 10px; }
+.big .lesser b { font-size: 20px; }
+.big .low b, .big .low small, .note.low, .seg .low { color: var(--red); }
+.decision { background: color-mix(in oklab, var(--amber), var(--s1) 84%); }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.choices .btn { display: flex; flex-direction: column; gap: 3px; background: var(--s0); text-align: left; }
+.choices small { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.choices i { font-style: normal; }
+@media (max-width: 899px) { .standard .big { flex-wrap: wrap; row-gap: 8px; column-gap: 22px; } }
+
 /* ============ start page ============ */
 .home { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 28px; max-width: 940px; margin-inline: auto; padding: clamp(28px, 16vh, 170px) 20px 24px; }
 .home h1 { font: 700 clamp(30px, 6vw, 46px)/1.1 var(--disp); letter-spacing: -0.03em; }

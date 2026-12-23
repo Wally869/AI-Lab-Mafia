@@ -3,7 +3,7 @@
   import PromptButton from './components/PromptButton.svelte';
   import SettingsPanel from './components/SettingsPanel.svelte';
   import Sheet from './components/Sheet.svelte';
-  import { CRUNCH, HARDWARE, MODELS, PUBLISH } from './standard/data';
+  import { CRUNCH, DATA, HARDWARE, MODELS, PLANTS, POWER, PROGRAMS, PUBLISH, SOURCES, TRUST, type Answer } from './standard/data';
   import * as L from './standard/sim';
   import { LabController } from './standard.svelte';
   import { fmt, fmtFlow, fmtTime } from './ui.svelte';
@@ -15,6 +15,7 @@
   let sheet = $state<'settings' | 'publish' | 'story' | null>(null);
   /** Narrow screens show one column at a time. */
   let tab = $state<'lab' | 'hardware' | 'projects'>('hardware');
+  let shop = $state<L.Shop>('owned');
   let confirmReset = $state(false);
   let endingSeen = $state(g.state.finishedAt !== null);
 
@@ -28,10 +29,31 @@
   const showModel = $derived(s.papers > 0 || s.model > 1 || s.owned[0] >= 5);
   const showProjects = $derived(s.papers > 0 || s.model > 1 || s.projects.length > 0 || s.cash >= 40);
   const showPublish = $derived(s.papers > 0 || s.model >= PUBLISH.minModel);
-  const open = $derived(HARDWARE.map((h, i) => ({ h, i })).filter(({ i }) => L.hardwareOpen(s, i)));
-  const locked = $derived(HARDWARE.find((_, i) => !L.hardwareOpen(s, i)));
+  const showData = $derived(s.model >= DATA.model);
+  const showPower = $derived(s.model >= POWER.model);
+  const showTrust = $derived(s.model >= TRUST.model);
+  const lit = $derived(L.powered(s));
+  const target = $derived(L.trustTarget(s));
+  const program = $derived(L.programCost(s));
+  const decision = $derived(L.openDecision(s));
+  // Publishing closes the data and power shops until their models are back.
+  const view = $derived<L.Shop>((shop === 'sources' && !showData) || (shop === 'plants' && !showPower) ? 'owned' : shop);
+  const open = $derived(L.SHOPS[view].map((h, i) => ({ h, i })).filter(({ i }) => L.isOpen(s, view, i)));
+  const locked = $derived(L.SHOPS[view].find((_, i) => !L.isOpen(s, view, i)));
 
-  const count = (i: number) => (amount === 'max' ? Math.max(1, L.affordable(s, i)) : amount);
+  const count = (i: number) => (amount === 'max' ? Math.max(1, L.affordable(s, view, i)) : amount);
+  /** What one unit adds, in the words of its shop. */
+  function adds(i: number): string {
+    if (view === 'owned') return `+${fmt(HARDWARE[i].compute)} compute${showPower && HARDWARE[i].power ? `, ${fmt(HARDWARE[i].power)} power` : ''}`;
+    const m = view === 'sources' ? SOURCES[i] : PLANTS[i];
+    const amountText = view === 'sources' ? `+${fmtFlow(SOURCES[i].data)} data/s` : `+${fmt(PLANTS[i].power)} power`;
+    return m.trust < 0 ? `${amountText}, trust ${m.trust}` : amountText;
+  }
+  function effects(a: Answer): { text: string; good: boolean }[] {
+    const out = (['cash', 'research', 'data'] as const).filter((k) => a[k]).map((k) => ({ text: `${k} ×${a[k]}`, good: true }));
+    return a.trust ? [...out, { text: `trust ${a.trust > 0 ? '+' : ''}${a.trust}`, good: a.trust > 0 }] : out;
+  }
+  const wait = $derived(next ? Math.max((next.research - s.research) / research, next.data > s.data ? (next.data - s.data) / L.dataRate(s) : 0) : 0);
 
   onMount(() => {
     g.start();
@@ -55,6 +77,9 @@
     <div><b class="num">${fmt(s.cash)}</b><small class="num">+${fmtFlow(cash)}/s</small></div>
     <PromptButton gain={L.clickValue(s)} onanswer={g.answer} />
     {#if showModel}<div class="science"><b class="num">{fmt(s.research)}</b><small class="num">+{fmtFlow(research)}/s research</small></div>{/if}
+    {#if showData}<div class="lesser"><b class="num">{fmt(s.data)}</b><small class="num">+{fmtFlow(L.dataRate(s))}/s data</small></div>{/if}
+    {#if showPower}<div class="lesser" class:low={lit < 1}><b class="num">{Math.round(lit * 100)}%</b><small class="num">{lit < 1 ? 'not enough power' : 'powered'}</small></div>{/if}
+    {#if showTrust}<div class="lesser" class:low={s.trust < 50}><b class="num">{Math.round(s.trust)}</b><small class="num">trust, cash ×{L.trustMult(s).toFixed(2)}</small></div>{/if}
   </section>
 
   <div class="scroll">
@@ -64,10 +89,22 @@
         <button class="link" onclick={() => (sheet = 'story')}>The story so far</button>
       </section>
 
+      {#if decision}
+        <section class="panel decision" aria-label="Decision">
+          <h3>You decide</h3>
+          <p>{decision.text}</p>
+          <div class="choices">
+            {#each decision.answers as a, i (i)}
+              <button class="btn" onclick={() => g.decide(i)}><b>{a.label}</b><small>{#each effects(a) as e (e.text)}<i class={e.good ? 'good' : 'bad'}>{e.text}</i>{/each}</small></button>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
       {#if g.awayGain}
         <section class="panel">
           <h3>While you were away <span>{fmtTime(g.awayGain.seconds)}</span></h3>
-          <p class="note">The lab made <b class="good">${fmt(g.awayGain.cash)}</b>{#if g.awayGain.research >= 1}{' '}and <b class="sci">{fmt(g.awayGain.research)}</b> research{/if}.</p>
+          <p class="note">The lab made <b class="good">${fmt(g.awayGain.cash)}</b>{#if g.awayGain.research >= 1}{' '}and <b class="sci">{fmt(g.awayGain.research)}</b> research{/if}{#if g.awayGain.data >= 1}, plus <b>{fmt(g.awayGain.data)}</b> data{/if}.</p>
           <button class="btn" onclick={() => (g.awayGain = null)}>Good lab</button>
         </section>
       {/if}
@@ -82,12 +119,30 @@
           {#if next}
             <h3 class="spaced">Next: {next.name} <span class="num">{fmt(next.research)}</span></h3>
             <div class="meter sci"><i style:width="{Math.min(100, (s.research / next.research) * 100)}%"></i></div>
-            <button class="btn {s.research >= next.research ? 'full' : ''}" disabled={s.research < next.research} onclick={g.train}>
-              {s.research >= next.research ? `Train ${next.name}` : research > 0 ? `Ready in ${fmtTime((next.research - s.research) / research)}` : 'Give research some compute'}
+            {#if next.data > 0}
+              <h3 class="spaced">Data it eats <span class="num">{fmt(next.data)}</span></h3>
+              <div class="meter"><i style:width="{Math.min(100, (s.data / next.data) * 100)}%"></i></div>
+            {/if}
+            <button class="btn {L.canTrain(s) ? 'full' : ''}" disabled={!L.canTrain(s)} onclick={g.train}>
+              {L.canTrain(s) ? `Train ${next.name}` : s.research < next.research && research <= 0 ? 'Give research some compute' : s.data < next.data && L.dataRate(s) <= 0 ? 'Needs a source of data' : `Ready in ${fmtTime(wait)}`}
             </button>
           {:else}
             <h3 class="spaced">There is no next model</h3>
             <p class="note">It is writing that one itself.</p>
+          {/if}
+        </section>
+      {/if}
+
+      {#if showTrust}
+        <section class="panel" aria-label="Public trust">
+          <h3>Public trust <span class="num">{Math.round(s.trust)}, going to {Math.round(target)}</span></h3>
+          <div class="meter"><i style:width="{s.trust}%"></i></div>
+          <p class="note">Better models take more jobs, and trust sets how much people pay. Give something back.</p>
+          {#if program !== null}
+            <button class="buy" disabled={s.cash < program} onclick={g.buyProgram}>
+              <span class="buy-main"><b>{PROGRAMS.names[s.programs]}</b><small>Trust +{PROGRAMS.gain}</small></span>
+              <span class="buy-side"><b class="num">${fmt(program)}</b></span>
+            </button>
           {/if}
         </section>
       {/if}
@@ -115,21 +170,32 @@
     {#if showHardware}
       <section class="panel col t-hardware" aria-label="Hardware">
         <h3>
-          Hardware
+          {#if showData}
+            <span class="seg">
+              <button class:on={view === 'owned'} aria-pressed={view === 'owned'} onclick={() => (shop = 'owned')}>Hardware</button>
+              <button class:on={view === 'sources'} aria-pressed={view === 'sources'} onclick={() => (shop = 'sources')}>Data</button>
+              {#if showPower}<button class:on={view === 'plants'} class:low={lit < 1} aria-pressed={view === 'plants'} onclick={() => (shop = 'plants')}>Power</button>{/if}
+            </span>
+          {:else}Hardware{/if}
           <span class="seg">{#each [1, 10, 'max'] as const as a (a)}<button class:on={amount === a} aria-pressed={amount === a} onclick={() => (amount = a)}>{a === 'max' ? 'Max' : `×${a}`}</button>{/each}</span>
         </h3>
+        {#if view === 'sources'}
+          <p class="note">{L.internetLeft(s) > 0 ? `${Math.ceil((L.internetLeft(s) / DATA.internet) * 100)}% of the internet is left to crawl.` : 'You have read the whole internet. Crawlers find only your own output.'}</p>
+        {:else if view === 'plants'}
+          <p class="note" class:low={lit < 1}>{fmt(L.powerUse(s))} used of {fmt(L.powerCap(s))}. {lit < 1 ? `Compute runs at ${Math.round(lit * 100)}%.` : 'Everything is on.'}</p>
+        {/if}
         <div class="shop">
           {#each open as { h, i } (h.name)}
             {@const n = count(i)}
-            {@const cost = L.hardwareCost(s, i, n)}
-            {@const goal = L.nextMilestone(s.owned[i])}
-            <button class="buy hw" disabled={s.cash < cost} onclick={() => g.buyHardware(i, n)}>
-              <span class="hw-count num">{s.owned[i]}</span>
+            {@const cost = L.unitCost(s, view, i, n)}
+            {@const goal = view === 'plants' ? null : L.nextMilestone(s[view][i])}
+            <button class="buy hw" disabled={s.cash < cost} onclick={() => g.buy(view, i, n)}>
+              <span class="hw-count num">{s[view][i]}</span>
               <span class="buy-main">
                 <b>{h.name}</b><small>{h.blurb}</small>
-                {#if goal && s.owned[i] > 0}<span class="goal"><i style:width="{(s.owned[i] / goal) * 100}%"></i></span><small>doubles at {goal}</small>{/if}
+                {#if goal && s[view][i] > 0}<span class="goal"><i style:width="{(s[view][i] / goal) * 100}%"></i></span><small>doubles at {goal}</small>{/if}
               </span>
-              <span class="buy-side"><b class="num">${fmt(cost)}</b><small>{n > 1 ? `for ${n}` : `+${fmt(h.compute)} compute`}</small></span>
+              <span class="buy-side"><b class="num">${fmt(cost)}</b><small>{n > 1 ? `for ${n}` : adds(i)}</small></span>
             </button>
           {/each}
           {#if locked && showModel}<p class="note locked">Something bigger opens with the {MODELS[locked.model - 1].name}.</p>{/if}
@@ -161,13 +227,13 @@
     <nav class="tabs on-narrow">
       <button class="tab" aria-pressed={tab === 'hardware'} onclick={() => (tab = 'hardware')}>Hardware</button>
       {#if showProjects}<button class="tab" class:news-dot={projects.some((p) => p.cost <= s.cash)} aria-pressed={tab === 'projects'} onclick={() => (tab = 'projects')}>Projects</button>{/if}
-      <button class="tab" class:news-dot={(next !== null && s.research >= next.research) || g.awayGain !== null} aria-pressed={tab === 'lab'} onclick={() => (tab = 'lab')}>Lab</button>
+      <button class="tab" class:news-dot={L.canTrain(s) || decision !== null || g.awayGain !== null} aria-pressed={tab === 'lab'} onclick={() => (tab = 'lab')}>Lab</button>
     </nav>
   {/if}
 
   {#if sheet === 'publish'}
     <Sheet title="Publish everything" onclose={() => (sheet = null)}>
-      <p class="lead">You lose cash, research, hardware, projects and models. You keep citations and breakthroughs.</p>
+      <p class="lead">You lose cash, research, data, everything you bought, and the models. You keep citations and breakthroughs.</p>
       <button class="btn full" disabled={gain < 1} onclick={() => { g.publish(); }}>
         {gain > 0 ? `Publish for +${gain} citations` : `Reach the ${MODELS[PUBLISH.minModel - 1].name} first`}
       </button>

@@ -9,6 +9,7 @@ import { openDecisions, resolveFeud } from '../src/lib/game/world';
 import { blockCost, blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
 import { createGame, tick } from '../src/lib/game/sim';
 import type { GameState, PlotKind } from '../src/lib/game/types';
+import { DATA } from '../src/lib/standard/data';
 import * as L from '../src/lib/standard/sim';
 import { BASE, play, setSeed } from './bot';
 
@@ -294,9 +295,9 @@ test('scaling laws: buying the maximum never overspends', () => {
   const s = L.newLab();
   for (const cash of [12, 100, 5e3, 1e6, 3.3e9]) {
     s.cash = cash;
-    const n = L.affordable(s, 0);
-    assert.ok(n >= 1 && L.hardwareCost(s, 0, n) <= cash && L.hardwareCost(s, 0, n + 1) > cash, String(cash));
-    L.buyHardware(s, 0, n);
+    const n = L.affordable(s, 'owned', 0);
+    assert.ok(n >= 1 && L.unitCost(s, 'owned', 0, n) <= cash && L.unitCost(s, 'owned', 0, n + 1) > cash, String(cash));
+    L.buy(s, 'owned', 0, n);
     assert.ok(s.cash >= 0);
     s.owned[0] = 0;
   }
@@ -322,9 +323,39 @@ test('scaling laws: time away is capped and pays half without the night shift', 
   assert.equal(L.away(s, -50).cash, 0);
 });
 
+test('scaling laws: the internet runs out, once', () => {
+  const s = L.newLab();
+  s.model = 3;
+  s.sources[0] = 40;
+  for (let i = 0; i < 4000; i++) L.step(s, 1);
+  assert.ok(Math.abs(s.data - DATA.internet) < 1e-6);
+  assert.equal(L.dataRate(s), 0);
+});
+
+test('scaling laws: training needs data, dark hardware makes less, trust moves cash', () => {
+  const s = L.newLab();
+  Object.assign(s, { model: 6, research: 1e30, data: 0 });
+  assert.equal(L.trainModel(s), false);
+  s.owned[3] = 100;
+  const dim = L.compute(s);
+  assert.ok(L.powered(s) < 1);
+  s.plants[2] = 10;
+  assert.ok(L.powered(s) === 1 && L.compute(s) > dim);
+  s.trust = 100;
+  const loved = L.cashRate(s);
+  s.trust = 0;
+  assert.ok(Math.abs(loved / L.cashRate(s) - 3) < 1e-9);
+  assert.ok(L.decide(s, 0) && s.answers[3] === 0);
+});
+
+test('scaling laws: old saves keep their lights on', () => {
+  const { data, scraped, trust, programs, answers, sources, plants, ...old } = Object.assign(L.newLab(), { model: 8, owned: [60, 52, 70, 40, 22, 9, 3, 0] });
+  assert.equal(L.powered(L.parseLab(old)!), 1);
+});
+
 test('scaling laws: the ending needs the player, and saves survive', () => {
   const s = L.newLab();
-  Object.assign(s, { model: 11, research: 1e30, breakthroughs: ['b8'] });
+  Object.assign(s, { model: 11, research: 1e30, data: 1e30, breakthroughs: ['b8'] });
   L.step(s, 1);
   assert.equal(s.finishedAt, null);
   assert.ok(L.trainModel(s) && s.finishedAt !== null);

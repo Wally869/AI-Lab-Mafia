@@ -1,5 +1,5 @@
 /** How long Scaling Laws takes. Run with `npm run pacing`. */
-import { BREAKTHROUGHS, HARDWARE, MODELS } from '../src/lib/standard/data';
+import { BREAKTHROUGHS, MODELS } from '../src/lib/standard/data';
 import * as L from '../src/lib/standard/sim';
 
 interface Style { name: string; clicks: number; every: number; crunch: boolean; serve: number; publishAt: number }
@@ -14,6 +14,7 @@ for (const st of STYLES) {
   const s = L.newLab();
   const first: number[] = [0];
   const papers: string[] = [];
+  let dataLate = 0, dark = 0;
   let gap = 0, longest = 0, longestAt = 0;
   for (let i = 0; i < 24 * 3600 && s.finishedAt === null; i++) {
     // People stop clicking once income is much larger than a click.
@@ -21,6 +22,9 @@ for (const st of STYLES) {
     s.serve = s.model === 1 && L.compute(s) < 20 ? 100 : st.serve;
     L.step(s, 1);
     gap++;
+    const nx = L.nextModel(s);
+    if (nx && s.research >= nx.research && s.data < nx.data) dataLate++;
+    if (L.powered(s) < 0.95) dark++;
     if (i % st.every) continue;
     if (st.crunch) L.crunch(s);
     L.trainModel(s);
@@ -30,10 +34,15 @@ for (const st of STYLES) {
       gap = 0;
     }
     for (const p of L.openProjects(s)) L.buyProject(s, p.id);
+    while (L.openDecision(s)) L.decide(s, st.crunch ? 1 : 0);
+    if (L.trustTarget(s) < 60) L.buyProgram(s);
+    const goal = L.nextModel(s);
+    // Buy data when data would be later than research, power when hardware is dark.
     for (let k = 0; k < 30; k++) {
-      const open = HARDWARE.map((h, j) => ({ j, v: h.compute / L.hardwareCost(s, j) })).filter(({ j }) => L.hardwareOpen(s, j));
-      const best = open.reduce((a, b) => (b.v > a.v ? b : a));
-      if (!L.buyHardware(s, best.j)) break;
+      const wait = (need: number, have: number, rate: number) => (need <= have ? 0 : (need - have) / Math.max(rate, 1e-9));
+      if (L.powered(s) < 1 && L.buyBest(s, 'plants', 1)) continue;
+      if (goal && wait(goal.data, s.data, L.dataRate(s)) > wait(goal.research, s.research, L.researchRate(s)) && L.buyBest(s, 'sources', 0.5)) continue;
+      if (!L.buyBest(s, 'owned', 1)) break;
     }
     for (const b of BREAKTHROUGHS) L.buyBreakthrough(s, b.id);
     // Publish when it is a real jump and the next model is far away.
@@ -46,8 +55,9 @@ for (const st of STYLES) {
       gap = 0;
     }
   }
-  console.log(`\n${st.name}: ${s.finishedAt === null ? `not finished, model ${s.bestModel}` : `AGI at ${t(s.finishedAt)}`}, ${s.papers} papers, ${s.citations} citations`);
+  console.log(`\n${st.name}: ${s.finishedAt === null ? `not finished, model ${s.bestModel}` : `finished at ${t(s.finishedAt)}`}, ${s.papers} papers, ${s.citations} citations`);
   console.log('  first reached  ' + first.map((x, i) => `${i + 1}:${t(x)}`).join('  '));
   console.log('  published      ' + papers.join('  '));
+  console.log(`  slowed by      data ${Math.round(dataLate / 60)} min, power ${Math.round(dark / 60)} min`);
   console.log(`  longest wait   ${Math.round(longest / 60)} min, for model ${longestAt} of ${MODELS.length}`);
 }

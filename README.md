@@ -110,6 +110,11 @@ swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 
 - Prompts and hardware make cash. The slider splits compute between customers and research
 - Twelve models: each multiplies output and opens hardware and projects. The last is the ending
+- **Data** (from model 3): training uses it up. Crawlers empty the internet, once per lab
+- **Power** (from model 4): hardware beyond the supply makes nothing
+- **Public trust** (from model 6): falls with every model, turbine and chat you read. It moves
+  cash from x0.5 to x1.5. Public programs raise it
+- **Decisions:** nine models bring a choice with a price on both sides
 - Hardware output doubles at 10, 25, 50, 100, 200, 300 and 400 owned
 - Crunch time: everything x3 for a short time
 - Publishing (from model 5) resets the lab for citations: a permanent bonus, plus
