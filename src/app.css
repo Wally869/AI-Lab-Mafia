@@ -201,17 +201,20 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .market { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--s3); }
 .market i { transition: width 0.6s; }
 
-.newsbar { flex: none; display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 7px 12px 7px 7px; border-radius: 8px; background: var(--s1); overflow: hidden; white-space: nowrap; }
+.newsbar { flex: none; display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 7px 0 7px 7px; border-radius: 8px; background: var(--s1); overflow: hidden; white-space: nowrap; }
 .stage { flex: none; padding: 3px 9px; border-radius: 5px; font-size: 11px; background: var(--s3); }
 .stage-1 .stage { background: var(--blue); color: #06121a; }
 .stage-2 .stage { background: var(--amber); color: #171003; }
 .stage-3 .stage { background: var(--red); color: #160403; animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: 0.6; } }
-.headline-now { overflow: hidden; text-overflow: ellipsis; animation: slide-in 0.35s ease-out; }
-.headline-now.bad, .log .bad { color: var(--red); }
-.headline-now.world, .log .world { color: var(--amber); }
-.headline-old { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mut2); font-size: 12px; }
-@keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
+.headline { overflow: hidden; text-overflow: ellipsis; }
+.tape { flex: 1; min-width: 0; overflow: hidden; }
+.strip { position: relative; display: inline-flex; min-height: 1.5em; vertical-align: top; will-change: transform; }
+.item { flex: none; }
+.item::after { content: '+++'; margin: 0 18px; color: var(--mut2); }
+.item.filler { color: var(--mut); }
+.newsbar .bad, .log .bad { color: var(--red); }
+.newsbar .world, .log .world { color: var(--amber); }
 
 .rivals { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 16px; }
 .rival { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: var(--rad); background: var(--s1); border: 2px solid transparent; }
@@ -294,7 +297,6 @@ h3 > .against { color: inherit; font-weight: 700; font-size: 13px; }
   .hud { padding-bottom: 8px; gap: 8px; }
   .stats { grid-template-columns: repeat(3, 1fr); }
   .stat.cash { grid-column: 1 / -1; justify-content: space-between; }
-  .headline-old { display: none; }
   .mafia .situations { order: 1; padding: 0 16px 8px; }
   .mafia .rivals { order: 2; }
   .mafia .lab { order: 3; }
