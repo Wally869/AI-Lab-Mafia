@@ -1,5 +1,5 @@
-import { ECON, GENS, OP_INFLUENCE_COSTS, PERK, PLAYER_START_SHARE, TIERS } from './constants';
-import type { GameState, OpKey, OutcomeKind, PerkKey, Rival } from './types';
+import { AGI_RUN, ECON, GENS, OP_INFLUENCE_COSTS, PERK, PLAYER_START_SHARE, TECH_COSTS, TIERS, TRAIN_RUNS } from './constants';
+import type { GameState, OpKey, OutcomeKind, PerkKey, Rival, TechKey } from './types';
 
 export function tierIndex(points: number): number {
   let idx = 0;
@@ -15,6 +15,7 @@ export const hasPerk = (s: GameState, key: PerkKey): boolean => s.perks.includes
 export function opInfluenceCost(s: GameState, key: Exclude<OpKey, 'pr'>): number {
   const hardened =
     key === 'sab' ? Math.pow(ECON.sabotageCostGrowth, s.sabUses)
+    : key === 'smear' ? Math.pow(ECON.smearCostGrowth, s.smearUses)
     : key === 'poach' ? Math.pow(ECON.poachCostGrowth, s.poachUses)
     : 1;
   return Math.ceil(OP_INFLUENCE_COSTS[key] * hardened * (hasPerk(s, 'fixer') ? PERK.fixerCost : 1));
@@ -29,6 +30,25 @@ export function rivalPace(s: GameState): number {
 export function playerAgi(s: GameState): number {
   if (s.agiProgress !== null) return 60 + s.agiProgress * 0.4;
   return (s.gen - 1) * 20 + (s.training ? (s.training.done / s.training.total) * 20 : 0);
+}
+
+/** The rival closest to AGI. */
+export function agiLeader(s: GameState): Rival | null {
+  const a = aliveRivals(s);
+  return a.length ? a.reduce((x, y) => (y.agi > x.agi ? y : x)) : null;
+}
+
+/** Event prices follow income: one unit is about a second of revenue. */
+export const moneyUnit = (s: GameState): number => 30 * s.gen * s.gen + revenue(s);
+
+/** Influence prices follow the stakes, which grow with every generation. */
+export const infPrice = (s: GameState, base: number): number => Math.ceil(base * (1 + 0.4 * (s.gen - 1)));
+
+export const spyGain = (s: GameState): number =>
+  Math.max(ECON.spyFloor, Math.round((s.gen < 4 ? TRAIN_RUNS[s.gen]! : AGI_RUN).research * ECON.spyFraction));
+
+export function techCost(s: GameState, key: TechKey): number | null {
+  return TECH_COSTS[s.tech[key]] ?? null;
 }
 
 export function totalCompute(s: GameState): number {
@@ -115,15 +135,16 @@ export function influenceRate(s: GameState): number {
   return s.lobbyists * ECON.lobbyistInfluence;
 }
 
-/** Only growth beyond the starting kit counts, so selling a fresh company pays nothing. */
-export function sellValue(s: GameState): number {
-  return Math.floor(
-    Math.max(0, s.share - PLAYER_START_SHARE) * 1.5 +
-      (s.gen - s.startGen) * 15 +
-      Math.min(Math.max(0, s.cash - s.startCash) / 4000, 50) +
-      (s.agiProgress ?? 0) * 0.3,
-  );
+/** Where a run's points come from. Only growth beyond the starting kit counts. */
+export function valueParts(s: GameState): { label: string; points: number }[] {
+  return [
+    { label: 'Market share', points: Math.max(0, s.share - PLAYER_START_SHARE) * 1.5 },
+    { label: 'Model generations', points: (s.gen - s.startGen) * 15 },
+    { label: 'Cash in the bank', points: Math.min(Math.max(0, s.cash - s.startCash) / 4000, 50) },
+    { label: 'AGI run', points: (s.agiProgress ?? 0) * 0.3 },
+  ];
 }
+export const sellValue = (s: GameState): number => Math.floor(valueParts(s).reduce((sum, p) => sum + p.points, 0));
 
 /**
  * Founder points paid for ending a run a given way. The single source of

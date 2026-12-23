@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { GameController } from '../controller.svelte';
-  import { AGI_RUN, BUILDINGS, ECON, STRUCTURAL, TRAIN_RUNS } from '../game/constants';
-  import { demand, inferenceCapacity, lockFraction, opex, priceMult, pricingShareDrift, revenue, servedFraction, totalCompute } from '../game/helpers';
-  import { canBuyStructural } from '../game/sim';
+  import { AGI_RUN, BUILDINGS, ECON, STRUCTURAL, TECH_COSTS, TECHS, TRAIN_RUNS } from '../game/constants';
+  import { demand, inferenceCapacity, lockFraction, opex, priceMult, pricingShareDrift, revenue, servedFraction, techCost, totalCompute } from '../game/helpers';
+  import { canBuyStructural, canResearch } from '../game/sim';
   import type { StructuralKey } from '../game/types';
   import { SELF_OPS } from '../opmeta';
   import { fmt, fmtFlow } from '../ui.svelte';
@@ -29,7 +29,7 @@
   const structures = $derived(
     (
       [
-        { key: 'opsec', name: 'Opsec team', sub: 'Stops 75% of sabotage', cost: `${STRUCTURAL.opsec.influence} inf + $${fmt(STRUCTURAL.opsec.cash)}`, owned: s.opsec },
+        { key: 'opsec', name: 'Opsec team', sub: '75% of sabotage fails', cost: `${STRUCTURAL.opsec.influence} inf + $${fmt(STRUCTURAL.opsec.cash)}`, owned: s.opsec },
         { key: 'capture', name: 'Regulatory capture', sub: 'Heat gain −40%', cost: `${STRUCTURAL.capture.influence} inf`, owned: s.captured },
         {
           key: 'cartel',
@@ -65,6 +65,20 @@
     {:else}Share is steady.{/if}
   </p>
   <p class="flows"><span>Revenue <b class="good num">${fmtFlow(revenue(s))}</b>/s</span><span>Costs <b class="num">${fmtFlow(opex(s))}</b>/s</span></p>
+  <h3 class="spaced">Politics</h3>
+  <div class="ops two">{#each SELF_OPS as op (op.key)}<OpButton {g} {op} />{/each}</div>
+  {#if s.gen >= 2}
+    <div class="shop">
+      {#each structures as st (st.key)}
+        <button class="buy" disabled={!canBuyStructural(s, st.key)} onclick={() => g.buyStructural(st.key)}>
+          <span class="buy-main"><b>{st.name}</b><small>{st.sub}</small></span>
+          <span class="buy-side"><b class="num">{st.cost}</b><small>permanent</small></span>
+        </button>
+      {/each}
+    </div>
+  {:else}
+    <p class="note">Permanent deals open at Gen 2.</p>
+  {/if}
 </section>
 
 <section class="panel" aria-label="Build">
@@ -95,31 +109,22 @@
     <button class="btn {canTrain ? 'full' : ''}" disabled={!canTrain} onclick={g.startTraining}>{s.gen < 4 ? `Train Gen ${s.gen + 1}` : 'Begin the AGI run'}</button>
     <p class="note">{next.seconds}s, locks {Math.round(next.lock * 100)}% of your compute.</p>
   {/if}
+  <h3 class="spaced">Research <span class="num">{fmt(s.research)}</span></h3>
   <div class="shop">
+    {#each TECHS as t (t.key)}
+      {@const price = techCost(s, t.key)}
+      <button class="buy" disabled={!canResearch(s, t.key)} onclick={() => g.buyTech(t.key)}>
+        <span class="buy-main"><b>{t.name}</b><small>{t.blurb}</small></span>
+        <span class="buy-side"><b class="num">{price === null ? 'done' : fmt(price)}</b><small>level {s.tech[t.key]} of {TECH_COSTS.length}</small></span>
+      </button>
+    {/each}
     <button class="buy" disabled={s.ended || s.research < s.scienceCosts[0]} onclick={() => g.buyScience(0)}>
-      <span class="buy-main"><b>Optimize inference</b><small>+10% compute, now ×{s.computeMult.toFixed(1)}</small></span>
-      <span class="buy-side"><b class="num">{fmt(s.scienceCosts[0])}</b><small>research</small></span>
+      <span class="buy-main"><b>Optimize inference</b><small>+10% compute</small></span>
+      <span class="buy-side"><b class="num">{fmt(s.scienceCosts[0])}</b><small>now ×{s.computeMult.toFixed(1)}</small></span>
     </button>
     <button class="buy" disabled={s.ended || s.research < s.scienceCosts[1]} onclick={() => g.buyScience(1)}>
       <span class="buy-main"><b>Publish a paper</b><small>+10 influence, heat −5</small></span>
-      <span class="buy-side"><b class="num">{fmt(s.scienceCosts[1])}</b><small>research</small></span>
+      <span class="buy-side"><b class="num">{fmt(s.scienceCosts[1])}</b></span>
     </button>
   </div>
-</section>
-
-<section class="panel" aria-label="Politics">
-  <h3>Politics</h3>
-  <div class="ops two">{#each SELF_OPS as op (op.key)}<OpButton {g} {op} />{/each}</div>
-  {#if s.gen >= 2}
-    <div class="shop">
-      {#each structures as st (st.key)}
-        <button class="buy" disabled={!canBuyStructural(s, st.key)} onclick={() => g.buyStructural(st.key)}>
-          <span class="buy-main"><b>{st.name}</b><small>{st.sub}</small></span>
-          <span class="buy-side"><b class="num">{st.cost}</b><small>permanent</small></span>
-        </button>
-      {/each}
-    </div>
-  {:else}
-    <p class="note">Permanent deals open at Gen 2.</p>
-  {/if}
 </section>

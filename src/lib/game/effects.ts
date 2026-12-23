@@ -1,8 +1,9 @@
-import { settlementPreview } from './helpers';
-import type { GameState, OutcomeKind } from './types';
+import { RIVAL_RAID } from './constants';
+import { aliveRivals, settlementPreview } from './helpers';
+import type { GameState, LogTone, OutcomeKind, Rival } from './types';
 
-export function pushLog(s: GameState, text: string): void {
-  s.log.unshift({ id: ++s.logId, text });
+export function pushLog(s: GameState, text: string, tone?: LogTone): void {
+  s.log.unshift({ id: ++s.logId, text, ...(tone && { tone }) });
   if (s.log.length > 40) s.log.pop();
 }
 
@@ -48,4 +49,36 @@ export function stealShare(s: GameState, amount: number, from: { share: number }
   from.share -= got;
   s.share += got;
   return got;
+}
+
+/** Regulators watch rivals too. At 100 they are raided. */
+export function addRivalHeat(s: GameState, r: Rival, amount: number): void {
+  if (r.share <= 0.05) return;
+  r.heat = Math.max(0, r.heat + amount);
+  if (r.heat < 100) return;
+  const lost = r.share * RIVAL_RAID.shareLost;
+  r.share -= lost;
+  s.openMarket += lost;
+  r.agi = Math.max(0, r.agi - RIVAL_RAID.agiLost);
+  r.heat = RIVAL_RAID.heatAfter;
+  r.doing = 'Being raided';
+  pushLog(s, `RAID at ${r.name}. Agents carry out servers and one confused intern. They lose ${lost.toFixed(1)}% share and ${RIVAL_RAID.agiLost}% AGI.`, 'world');
+}
+
+/** Win share from the open market first, then from rivals. Lose it to rivals. */
+export function moveShare(s: GameState, amount: number): void {
+  const pool = aliveRivals(s);
+  const total = pool.reduce((sum, r) => sum + r.share, 0);
+  if (amount < 0) {
+    const loss = Math.min(-amount, Math.max(0, s.share - 0.5));
+    s.share -= loss;
+    if (total > 0) for (const r of pool) r.share += loss * (r.share / total);
+    else s.openMarket += loss;
+    return;
+  }
+  const open = Math.min(amount, s.openMarket);
+  const rest = Math.min(amount - open, total);
+  s.openMarket -= open;
+  if (rest > 0) for (const r of pool) r.share -= rest * (r.share / total);
+  s.share += open + rest;
 }

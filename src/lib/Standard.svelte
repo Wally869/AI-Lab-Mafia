@@ -53,6 +53,7 @@
 
   <section class="big" aria-label="Status">
     <div><b class="num">${fmt(s.cash)}</b><small class="num">+${fmtFlow(cash)}/s</small></div>
+    <PromptButton gain={L.clickValue(s)} onanswer={g.answer} />
     {#if showModel}<div class="science"><b class="num">{fmt(s.research)}</b><small class="num">+{fmtFlow(research)}/s research</small></div>{/if}
   </section>
 
@@ -163,7 +164,6 @@
       <button class="tab" class:news-dot={(next !== null && s.research >= next.research) || g.awayGain !== null} aria-pressed={tab === 'lab'} onclick={() => (tab = 'lab')}>Lab</button>
     </nav>
   {/if}
-  <nav class="bottom"><PromptButton gain={L.clickValue(s)} onanswer={g.answer} /></nav>
 
   {#if sheet === 'publish'}
     <Sheet title="Publish everything" onclose={() => (sheet = null)}>
@@ -203,9 +203,9 @@
   {#if s.finishedAt !== null && !endingSeen}
     <div class="overlay win" role="dialog" aria-modal="true" aria-label="The end">
       <div class="end-card">
-        <div class="headline">AGI</div>
+        <div class="headline">{MODELS[MODELS.length - 1].name}</div>
         <p>{MODELS[MODELS.length - 1].story}</p>
-        <p>You order one. It is the same model your roommate wanted back.</p>
+        <p>Your roommate knocks. They would like their GPU back.</p>
         <div class="end-points num">{fmtTime(s.finishedAt)}, {s.papers} paper{s.papers === 1 ? '' : 's'}, {s.citations} citations</div>
         <div class="actions">
           <button class="btn full" onclick={() => (endingSeen = true)}>Keep the lab running</button>

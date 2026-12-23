@@ -3,14 +3,16 @@
   import { ECON, MONOPOLY_SHARE } from '../game/constants';
   import { aliveRivals, influenceRate, netCashFlow, playerAgi, researchRate } from '../game/helpers';
   import { fmt, fmtCashRate } from '../ui.svelte';
+  import PromptButton from './PromptButton.svelte';
 
   let { g }: { g: GameController } = $props();
 
   const s = $derived(g.state);
+  const gain = $derived(ECON.clickCash * s.gen * s.incomeMult);
   const net = $derived(netCashFlow(s));
   const heatClass = $derived(s.heat >= ECON.heatRevenueThreshold ? 'bad' : s.heat >= ECON.heatOpexThreshold ? 'warn' : '');
   const heatNote = $derived(
-    s.heat >= ECON.heatRevenueThreshold ? 'revenue −25%' : s.heat >= ECON.heatOpexThreshold ? 'costs +25%' : 'raid at 100',
+    s.heat >= ECON.heatRevenueThreshold ? 'revenue −25%, costs +25%' : s.heat >= ECON.heatOpexThreshold ? 'costs +25%' : 'raid at 100',
   );
   const labs = $derived([
     ...aliveRivals(s).map((r) => ({ name: r.name, color: r.color, share: r.share, agi: r.agi, you: false })),
@@ -21,7 +23,7 @@
 
 <section class="hud" aria-label="Status">
   <div class="stats">
-    <div class="stat"><span>Cash</span><b class="num">${fmt(s.cash)}</b><small class:bad={net < 0}>{fmtCashRate(net)}</small></div>
+    <div class="stat cash"><div><span>Cash</span><b class="num">${fmt(s.cash)}</b><small class:bad={net < 0}>{fmtCashRate(net)}</small></div><PromptButton {gain} onanswer={g.answerPrompt} disabled={s.ended} /></div>
     <div class="stat"><span>Research</span><b class="num">{fmt(s.research)}</b><small>+{researchRate(s).toFixed(1)}/s</small></div>
     <div class="stat"><span>Influence</span><b class="num">{fmt(s.influence)}</b><small>+{influenceRate(s).toFixed(1)}/s</small></div>
     <div class="stat"><span>Heat</span><b class="num {heatClass}">{Math.round(s.heat)}</b><small class={heatClass || 'quiet'}>{heatNote}</small></div>

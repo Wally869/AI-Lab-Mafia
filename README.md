@@ -5,7 +5,7 @@ rules and balance.
 
 - **Scaling Laws** (`#/standard`): a relaxed incremental. No enemies, no way to lose, earns
   while closed, ends after a few hours.
-- **Mafia** (`#/mafia`): about ten minutes per run against four rival labs. Finish your AGI
+- **Mafia** (`#/mafia`): 10 to 15 minutes per run against four rival labs. Finish your AGI
   run before anyone else finishes theirs. Selling out is winning, just smaller.
 
 Built with Svelte 5 (runes), TypeScript, Tailwind CSS v4, and Vite.
@@ -30,8 +30,9 @@ src/lib/game/          Mafia. Pure simulation — no DOM, no timers, no Svelte
   constants.ts         All balance numbers in one place
   helpers.ts           Pure derived values (revenue, opex, demand, sell value, ...)
   effects.ts           Mutation primitives (log, heat, endGame, stealShare)
-  events.ts            Choice-event table with effects
+  events.ts            Choice-event table, prices and odds
   rivalry.ts           Announced attacks, grudges, contested takeovers
+  world.ts             Singularity stages, incidents, feuds between rivals
   meta.ts              Founder profile: points, perks, nemesis, record
   sim.ts               createGame, player actions, tick
 
@@ -57,14 +58,15 @@ src/App.svelte         Hash router
 
 Design system in `src/app.css`, one breakpoint at 900px.
 
-Mafia puts the opponents first, from top to bottom: status, rivals, situation, your lab.
+Mafia puts the opponents first, from top to bottom: status, news, rivals, situation, your lab.
 
-- **Situation box:** the only place that asks for a decision. Attacks, events and
-  counter-bids appear there with their buttons, one at a time (`needsDecision()`).
+- **News line:** one row for the stage and the latest news. It never asks for anything.
+- **Situation row:** the only place that asks for a decision. Attacks, events, rival feuds and
+  counter-bids appear there, two at most (`hasRoom()`). Each button shows price, odds and result.
 - **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
-- **Rival files:** a popup with bio, mood, favorite attack and attacks traced to them. For an
-  unknown attacker it compares both suspects. Any open popup pauses the clock.
-- **Phone:** a Rivals tab and a Lab tab. The situation box is visible in both.
+  Each card always shows mood, current action, share, AGI, heat, favorite and caught attacks.
+- Any open popup pauses the clock.
+- **Phone:** a Rivals tab and a Lab tab. The situation row is visible in both.
 
 Scaling Laws shows a panel only when it starts to matter.
 
@@ -83,16 +85,23 @@ swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 - Model generations as training runs that lock compute; Gen 4 unlocks the AGI run
 - Heat: 40+ taxes opex, 70+ taxes revenue, 100 = raid
 - **Plots** (`rivalry.ts`): rivals announce every attack with a countdown and its exact cost.
-  Block it, trace it, or hit first. Fairness rule: what, how much and when are never
+  Block it, or find out who it is and hit first. Fairness rule: what, how much and when are never
   hidden; only *who* can be. Mood and favorite attack are the clues.
-- **Emboldened rivals:** each attack that lands makes the next one 35% stronger, until you
+- **Emboldened rivals:** each attack that lands makes the next one 80% stronger, until you
   block or hit back
-- **Grudges:** hostile ops and false accusations make a rival attack more often
-- **Contested takeovers:** a bid takes 20s, and other rivals can outbid you
+- **Grudges:** hostile ops make a rival attack more often
+- **Contested takeovers:** a bid takes 20s, and other rivals can outbid you. The bid clock waits
+  when two decisions are open, so stalling does not help
+- **Feuds:** rivals attack each other. Pile on, report the attacker, warn the victim or stay out
+- **Rival heat:** smears, reports and caught attacks add heat. At 100 the rival is raided
+- **Singularity stages:** Hype, Disruption, Panic, Singularity, set by the leading lab. Events get
+  faster and stranger. Cyberattacks hit you or a rival without warning
+- **Research upgrades:** agents, red team, intelligence and interpretability compete with training
+- Starting shares and rival growth are shuffled each run
 - **Founder profile** (`meta.ts`): points, record, perks and a nemesis (the rival that beat you
   last comes back angry; a real win pays revenge points)
 - **Prestige buys options, not an easier fight:** tiers give perk slots and a small head start,
-  against faster rivals
+  against faster rivals. Settings can reset the profile
 - Endings: AGI run (+100), 60% share or absorbing everyone (+50), sale (full value),
   loss (a quarter). Only growth beyond the starting kit has value
 - One clock: `tick()` drives everything. The game pauses when the tab is hidden
@@ -119,6 +128,6 @@ npm run pacing              # how long Scaling Laws takes, per play style
 ```
 
 The report evolves strong bots per tier (an upper bound) and adds an "average player" bot.
-Targets: a first run is usually lost, runs last about 8 to 14 minutes, no single play style
+Targets: a first run is usually lost, runs last about 10 to 18 minutes, no single play style
 wins alone, and removing defense or sabotage hurts at most tiers. Bots react perfectly and
 never get bored, so playtests decide.

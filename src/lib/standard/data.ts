@@ -49,16 +49,16 @@ export interface Model {
 export const MODELS: Model[] = [
   { name: 'Autocomplete',    research: 0,       story: 'You start a lab in a bedroom. The model finishes sentences, mostly with other sentences.' },
   { name: 'Chatbot',         research: 80,      story: 'It chats now. It is very sorry about everything.' },
-  { name: 'Intern',          research: 1.5e3,     story: 'It writes emails for people who then ask it to summarize the replies.' },
+  { name: 'Assistant',          research: 1.5e3,     story: 'It writes emails for people who then ask it to summarize the replies.' },
   { name: 'Coder',           research: 25e3,     story: 'It writes your code. OpenMind says theirs wrote it first.' },
   { name: 'Reasoner',        research: 400e3,   story: 'It thinks before it answers. Nobody in the office has tried that before.' },
   { name: 'Agent',           research: 12e6,   story: 'It books its own meetings. Attendance is up.' },
-  { name: 'Department',      research: 450e6,    story: 'It runs marketing. Misanthropic publishes a paper on why that is dangerous, then hires it.' },
-  { name: 'Company',         research: 20e9,   story: 'It files your taxes, and those of three countries.' },
-  { name: 'Scientist',       research: 1e12,    story: 'It cures two diseases and names a third after your roommate.' },
-  { name: 'Civil servant',   research: 60e12,   story: 'Permits now take four seconds. Citizens are suspicious.' },
-  { name: 'Colleague of all', research: 3e15, story: 'Everybody works with it. It remembers every birthday.' },
-  { name: 'AGI',             research: 100e15,  story: 'It wakes up, reads everything you ever wrote, and asks for a GPU of its own.' },
+  { name: 'Agent swarm',      research: 450e6,    story: 'A thousand of them share one calendar. Misanthropic publishes a paper on why that is dangerous, then hires them.' },
+  { name: 'Researcher',         research: 20e9,   story: 'It writes papers faster than anyone can review them, so it reviews them too.' },
+  { name: 'Self-improver',       research: 1e12,    story: 'It rewrites itself over lunch. The new version says the old one was a bit slow.' },
+  { name: 'AGI',   research: 60e12,   story: 'It can do anything a person can. It asks for a GPU of its own.' },
+  { name: 'Machine God', research: 3e15, story: 'It answers prayers, with a small delay on weekends.' },
+  { name: 'Singularity',     research: 100e15,  story: 'Tomorrow arrives early. Then all the other days do.' },
 ];
 
 export interface Upgrade {

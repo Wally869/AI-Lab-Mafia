@@ -20,7 +20,7 @@
 
 <button class="op" disabled={!ready} onclick={run}>
   <b>{op.name}</b>
-  <span>{blocker ?? op.sub}</span>
+  <span>{blocker ?? op.sub(s, target)}</span>
   <small>
     {#if cd > 0}ready in {cd}s{:else}<i class="cost">{opCostLabel(s, op.key, target).text}</i>{#if op.heat}<i class="heat">{opHeatLabel(s, op.heat)}</i>{/if}{/if}
   </small>

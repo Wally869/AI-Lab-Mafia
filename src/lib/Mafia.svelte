@@ -7,15 +7,13 @@
   import Lab from './components/Lab.svelte';
   import Moves from './components/Moves.svelte';
   import Onboarding from './components/Onboarding.svelte';
-  import PromptButton from './components/PromptButton.svelte';
+  import NewsBar from './components/NewsBar.svelte';
   import Rivals from './components/Rivals.svelte';
   import SheetHost from './components/SheetHost.svelte';
   import Situation from './components/Situation.svelte';
-  import { ECON } from './game/constants';
   import { ui } from './ui.svelte';
 
   const g = new GameController();
-  const gain = $derived(ECON.clickCash * g.state.gen * g.state.incomeMult);
 
   $effect(() => {
     if (g.state.ended && ui.sheet !== 'settings') ui.sheet = null;
@@ -42,16 +40,13 @@
 <div class="app mafia" data-tab={ui.tab}>
   <AppBar {g} />
   <Hud {g} />
+  <NewsBar {g} />
   <Rivals {g} />
-  <div class="table">
-    <Situation {g} />
-    <div class="on-rivals"><Moves {g} /></div>
-  </div>
-  <div class="lab on-lab"><Lab {g} /></div>
-  <nav class="bottom">
-    <button class="tab on-narrow" aria-pressed={ui.tab === 'rivals'} onclick={() => (ui.tab = 'rivals')}>Rivals</button>
-    <PromptButton {gain} onanswer={g.answerPrompt} disabled={g.state.ended} />
-    <button class="tab on-narrow" aria-pressed={ui.tab === 'lab'} onclick={() => (ui.tab = 'lab')}>Lab</button>
+  <Situation {g} />
+  <div class="lab"><Moves {g} /><Lab {g} /></div>
+  <nav class="bottom on-narrow">
+    <button class="tab" aria-pressed={ui.tab === 'rivals'} onclick={() => (ui.tab = 'rivals')}>Rivals</button>
+    <button class="tab" aria-pressed={ui.tab === 'lab'} onclick={() => (ui.tab = 'lab')}>Lab</button>
   </nav>
 
   <SheetHost {g} />
