@@ -3,6 +3,7 @@
   import { ECON } from '../game/constants';
   import { influenceRate, netCashFlow, researchRate } from '../game/helpers';
   import { fmt, fmtCashRate } from '../ui.svelte';
+  import { leakSize } from '../game/effects';
   import HeatBar from './HeatBar.svelte';
   import PromptButton from './PromptButton.svelte';
 
@@ -19,4 +20,4 @@
   <div class="stat"><span>Influence</span><b class="num">{fmt(s.influence)}</b><small>+{influenceRate(s).toFixed(1)}/s</small></div>
   <PromptButton gain={ECON.clickCash * s.gen * s.incomeMult} onanswer={g.answerPrompt} disabled={s.ended} />
 </section>
-<div class="heat-row on-narrow"><span>Heat</span><HeatBar heat={s.heat} /><b class="num">{Math.round(s.heat)}</b></div>
+<div class="heat-row on-narrow"><span>Heat</span><HeatBar heat={s.heat} hidden={leakSize(s) * s.heatGainMult} /><b class="num">{Math.round(s.heat)}</b></div>

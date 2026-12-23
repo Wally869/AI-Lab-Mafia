@@ -20,7 +20,7 @@ import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey, TechKey } f
 const STORAGE_KEY = 'ai-lab-mafia.founder';
 const RUN_KEY = 'ai-lab-mafia.run';
 /** Bump when GameState's shape changes so stale saves are discarded. */
-const RUN_VERSION = 5;
+const RUN_VERSION = 6;
 const RUN_SAVE_SECONDS = 5;
 
 export function loadMeta(): FounderMeta {

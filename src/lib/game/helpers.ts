@@ -1,4 +1,5 @@
 import { AGI_RUN, ECON, GENS, OP_INFLUENCE_COSTS, PERK, PLAYER_START_SHARE, TECH_COSTS, TIERS, TRAIN_RUNS, REVENGE_POINTS } from './constants';
+import { drag } from './heat';
 import type { GameState, OpKey, OutcomeKind, PerkKey, Rival, TechKey } from './types';
 
 export function tierIndex(points: number): number {
@@ -12,10 +13,11 @@ export function tierIndex(points: number): number {
 export const hasPerk = (s: GameState, key: PerkKey): boolean => s.perks.includes(key);
 
 /** Influence price of an op after perks. */
-export function opInfluenceCost(s: GameState, key: Exclude<OpKey, 'pr'>): number {
+export function opInfluenceCost(s: GameState, key: Exclude<OpKey, 'pr'>, target: Rival | null = currentTarget(s)): number {
   const hardened =
     key === 'sab' ? Math.pow(ECON.sabotageCostGrowth, s.sabUses)
-    : key === 'smear' ? Math.pow(ECON.smearCostGrowth, s.smearUses)
+    // Each rumor is believed less than the last. The truth does not wear out.
+    : key === 'smear' && !target?.receipts ? Math.pow(ECON.smearCostGrowth, s.smearUses)
     : key === 'poach' ? Math.pow(ECON.poachCostGrowth, s.poachUses)
     : 1;
   return Math.ceil(OP_INFLUENCE_COSTS[key] * hardened * (hasPerk(s, 'fixer') ? PERK.fixerCost : 1));
@@ -108,17 +110,15 @@ export function pricingShareDrift(s: GameState): number {
 }
 
 export function revenue(s: GameState): number {
-  const base =
-    Math.min(inferenceCapacity(s), demand(s)) * GENS[s.gen - 1].price * s.incomeMult * priceMult(s);
-  return s.heat >= ECON.heatRevenueThreshold ? base * ECON.heatRevenuePenalty : base;
+  return Math.min(inferenceCapacity(s), demand(s)) * GENS[s.gen - 1].price * s.incomeMult * priceMult(s) * drag(s.heat);
 }
 
 export function opex(s: GameState): number {
-  const base =
+  return (
     (s.groundCompute * ECON.groundOpexPerPflop + s.orbitalCompute * ECON.orbitalOpexPerPflop) * s.opexMult +
     s.researchers * ECON.researcherSalary +
-    s.lobbyists * ECON.lobbyistSalary;
-  return s.heat >= ECON.heatOpexThreshold ? base * ECON.heatOpexPenalty : base;
+    s.lobbyists * ECON.lobbyistSalary
+  );
 }
 
 export function netCashFlow(s: GameState): number {
@@ -127,7 +127,7 @@ export function netCashFlow(s: GameState): number {
 
 export function researchRate(s: GameState): number {
   const fromCompute = (effectiveCompute(s) * (1 - s.alloc / 100)) * ECON.trainingResearchPerPflop;
-  const base = (fromCompute + s.researchers) * s.researchMult;
+  const base = (fromCompute + s.researchers) * s.researchMult * drag(s.heat);
   return s.brainDrainT > 0 ? base * 0.5 : base;
 }
 

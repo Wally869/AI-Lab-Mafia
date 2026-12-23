@@ -1,5 +1,5 @@
 /** Keys for timed dirty operations. */
-export type OpKey = 'pr' | 'poach' | 'spy' | 'smear' | 'sab' | 'bribe' | 'acq';
+export type OpKey = 'pr' | 'poach' | 'spy' | 'smear' | 'sab' | 'bribe' | 'acq' | 'confess';
 
 /** Moves rivals make against the player. Always announced before they land. */
 export type PlotKind = 'undercut' | 'headhunt' | 'leak' | 'sabotage';
@@ -18,6 +18,10 @@ export interface Effect {
   research?: number;
   inf?: number;
   heat?: number;
+  /** Heat that stays hidden until somebody tells. */
+  secrets?: number;
+  /** Your secrets come out, up to this much heat. */
+  exposed?: number;
   share?: number;
   researchers?: number;
   shortage?: number;
@@ -54,8 +58,6 @@ export interface Rival {
   /** Signature move: a clue when an attacker is unidentified. */
   signature: PlotKind;
   bio: string;
-  /** Attacks this run that were traced back to this lab. */
-  caught: PlotKind[];
   /** Anger at the player [0,100]. Angry rivals attack more, and attack small labs too. */
   grudge: number;
   /** Won the player's last lost run and has come back to gloat. */
@@ -64,8 +66,10 @@ export interface Rival {
   defense: number;
   share: number;
   agi: number;
-  /** Regulator attention [0,100]. They get raided at 100, like the player. */
+  /** Regulator attention [0,100]. Same rules as for the player. */
   heat: number;
+  /** What you can prove against them, in heat. A smear publishes it. */
+  receipts: number;
   /** Seconds this rival will leave the player alone. */
   truce: number;
   /** Latest visible action. */
@@ -153,6 +157,8 @@ export interface GameState {
   research: number;
   influence: number;
   heat: number;
+  /** What you did and nobody knows yet, in heat. A leak publishes it. */
+  secrets: number;
 
   // Market
   share: number;

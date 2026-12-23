@@ -256,10 +256,15 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .bar small { color: var(--mut2); }
 .bar i { grid-column: 1 / -1; order: 3; height: 5px; border-radius: 3px; background: var(--s3); overflow: hidden; }
 .bar u { display: block; height: 100%; background: var(--c); transition: width 0.6s; }
-.bar.heat u { background: var(--amber); }
+.bar.heat { --h: var(--amber); }
+.bar.heat.high { --h: var(--red); }
+.bar.heat i { display: flex; }
+.bar.heat em { margin-right: 5px; font-style: normal; color: var(--h); }
+.bar.heat u { background: var(--h); }
 .bar b { text-align: right; font-weight: 400; }
 .rival-clue { font-size: 11px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rival-clue strong { color: var(--red); }
+.rival-clue b { color: var(--amber); }
 .rival.alert-red { background: color-mix(in oklab, var(--red), var(--s1) 76%); }
 .rival.alert-red .rival-doing { color: var(--red); font-weight: 700; }
 .rival.alert-amber { background: color-mix(in oklab, var(--amber), var(--s1) 80%); }
@@ -349,10 +354,16 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 /* One font, one size, one line height: the word and the number share a baseline. */
 .column header .heat-now :is(span, b) { display: block; font: 700 17px/1 var(--disp); color: inherit; }
 .heat-now.high { background: var(--red); color: #160403; }
+.heat-now.secret { background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--amber), var(--s1) 82%) 0 4px, var(--s1) 4px 9px); }
+.heat-chips { display: flex; gap: 6px; }
+.heat-chips .heat-now { gap: 8px; padding: 0 10px; }
 .heatbar { --h: var(--amber); }
 .heatbar.high { --h: var(--red); }
 .heat-track { position: relative; height: 14px; border-radius: 4px; background: var(--s3); overflow: hidden; }
-.heat-track i { display: block; height: 100%; background: var(--h); transition: width 0.4s; }
+.heat-track { display: flex; }
+.heat-track i { height: 100%; background: var(--h); transition: width 0.4s; }
+/* Stripes: hidden for now. The same on your bar and on the rivals'. */
+.heat-track s, .bar s { height: 100%; background: repeating-linear-gradient(-45deg, var(--h) 0 2px, transparent 2px 5px); transition: width 0.4s; }
 .heat-track u { position: absolute; top: 0; width: 2px; height: 100%; background: var(--bg); }
 .heat-limits { position: relative; height: 16px; margin-top: 4px; }
 .control .heat-limits small { position: absolute; overflow: visible; }

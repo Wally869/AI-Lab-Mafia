@@ -5,6 +5,8 @@
     demand, inferenceCapacity, influenceRate, lockFraction, netCashFlow, opex, priceMult, pricingShareDrift, researchRate, revenue,
     servedFraction, techCost, totalCompute,
   } from '../game/helpers';
+  import { leakSize } from '../game/effects';
+  import { GOOD, HEAT } from '../game/heat';
   import { canBuyStructural, canResearch } from '../game/sim';
   import type { StructuralKey } from '../game/types';
   import { BUILDING_SUBS, SELF_OPS, TECH_SUBS } from '../opmeta';
@@ -28,10 +30,10 @@
   const drift = $derived(pricingShareDrift(s) * 60);
   const next = $derived(s.gen < 4 ? TRAIN_RUNS[s.gen]! : AGI_RUN);
   const canTrain = $derived(!s.ended && s.research >= next.research && s.cash >= next.cash);
-  const [marketing, bribe] = SELF_OPS;
+  const [marketing, bribe, confess] = SELF_OPS;
 
   const deals = $derived<{ key: StructuralKey; name: string; sub: string; cost: string; owned: boolean }[]>([
-    { key: 'opsec', name: 'Opsec', sub: '75% of sabotage fails', cost: `${STRUCTURAL.opsec.influence} inf + $${fmt(STRUCTURAL.opsec.cash)}`, owned: s.opsec },
+    { key: 'opsec', name: 'Opsec', sub: 'Sabotage hurts half', cost: `${STRUCTURAL.opsec.influence} inf + $${fmt(STRUCTURAL.opsec.cash)}`, owned: s.opsec },
     { key: 'capture', name: 'Tame agency', sub: 'All your heat gains −40%', cost: `${STRUCTURAL.capture.influence} inf`, owned: s.captured },
     { key: 'cartel', name: 'Chip cartel', sub: s.share < STRUCTURAL.cartel.minShare ? `Needs ${STRUCTURAL.cartel.minShare}% share` : 'Hardware, upkeep −30%', cost: `${STRUCTURAL.cartel.influence} inf`, owned: s.hardwareMult < 1 },
   ]);
@@ -89,7 +91,7 @@
       {#if s.agiProgress !== null}
         <div class="run"><b>The final run</b><b class="num">{Math.floor(s.agiProgress)}%</b></div>
         <div class="meter"><i style:width="{s.agiProgress}%"></i></div>
-        <small class="warn">Heat climbs and everyone attacks. Hold on.</small>
+        <small class="warn">Nothing cools and everyone attacks. Hold on.</small>
       {:else if s.training}
         <div class="run"><b>Training Gen {s.gen + 1}</b><b class="num">{Math.ceil(s.training.total - s.training.done)}s</b></div>
         <div class="meter"><i style:width="{(s.training.done / s.training.total) * 100}%"></i></div>
@@ -104,7 +106,7 @@
     </div>
     <div class="tiles">
       {@render building('rsr')}
-      <Tile name="Publish a paper" cost={fmt(s.scienceCosts[1])} sub="+10 influence, heat −5" disabled={s.ended || s.research < s.scienceCosts[1]} onclick={() => g.buyScience(1)} />
+      <Tile name="Publish a paper" cost={fmt(s.scienceCosts[1])} sub="+10 influence, heat −{-GOOD.heat}" disabled={s.ended || s.research < s.scienceCosts[1]} onclick={() => g.buyScience(1)} />
       <Tile name="Tune inference" count="×{s.computeMult.toFixed(1)}" cost={fmt(s.scienceCosts[0])} sub="+10% compute" disabled={s.ended || s.research < s.scienceCosts[0]} onclick={() => g.buyScience(0)} />
       {#each TECHS as t (t.key)}
         {@const price = techCost(s, t.key)}
@@ -116,13 +118,15 @@
   <section class="panel column t-influence" aria-label="Influence">
     <header>
       <div><span>Influence</span><b class="num">{fmt(s.influence)}</b></div>
-      <p><b>+{influenceRate(s).toFixed(1)}/s</b><small>pays for dirty work</small></p>
-      <div class="heat-now {s.heat >= ECON.heatRevenueThreshold ? 'high' : ''}" title="Dirty work raises heat. It cools slowly. At 100 you are raided"><span>Heat</span><b class="num">{Math.round(s.heat)}</b></div>
+      <p><b>+{influenceRate(s).toFixed(1)}/s</b><small class="on-wide">{s.lobbyists} lobbyist{s.lobbyists === 1 ? '' : 's'}</small></p>
+      <div class="heat-chips"><div class="heat-now {s.heat >= HEAT.crawlAt ? 'high' : ''}" title="Dirty work raises heat. It cools slowly. At 100 you are raided"><span>Heat</span><b class="num">{Math.round(s.heat)}</b></div>
+      <div class="heat-now secret" title="What you did and nobody knows. One leak turns up to {HEAT.storyMax} of it into heat"><span>Secret</span><b class="num">{Math.round(s.secrets)}</b></div></div>
     </header>
-    <div class="control"><HeatBar heat={s.heat} labels /></div>
+    <div class="control"><HeatBar heat={s.heat} hidden={leakSize(s) * s.heatGainMult} labels /></div>
     <div class="tiles">
       {@render building('lob')}
       <OpButton {g} op={bribe} />
+      <OpButton {g} op={confess} />
       {#each deals as d (d.key)}
         <Tile name={d.name} cost={d.owned ? 'yours' : d.cost} sub={s.gen < 2 && !d.owned ? 'Opens at Gen 2' : d.sub} full="{d.sub}. Permanent" done={d.owned} disabled={s.gen < 2 || !canBuyStructural(s, d.key)} onclick={() => g.buyStructural(d.key)} />
       {/each}

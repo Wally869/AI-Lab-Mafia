@@ -4,8 +4,9 @@
  * nothing about the four kinds behind it.
  */
 import { EVENT_SECONDS, FEUD, PLOT_NAMES, TAKEOVER } from './constants';
+import { act, ACTS, FEUD_BADNESS, WEIGHT } from './heat';
 import { canPick, effectParts, eventById, optionPrice, resolveEvent, type EventOption } from './events';
-import { blockCost, blockPlot, boldness, canBlock, canRaise, canStrike, canTrace, plotStakes, raiseBid, raiseCost, strikeCost, strikeFirst, takeHit, traceCost, tracePlot, walkAway } from './rivalry';
+import { blockCost, blockPlot, boldness, blackmail, blackmailPrice, canBlackmail, canBlock, canRaise, canTrace, plotStakes, proofFrom, raiseBid, raiseCost, takeHit, traceCost, tracePlot, walkAway } from './rivalry';
 import type { FeudChoice, GameState } from './types';
 import { canFeud, feudPrice, resolveFeud } from './world';
 
@@ -18,7 +19,7 @@ export interface Part {
 export interface Choice {
   key: string;
   label: string;
-  price?: { cash?: number; inf?: number };
+  price?: { cash?: number; inf?: number; proof?: number };
   enabled: boolean;
   /** One line per possible result, with its chance in percent if it is not certain. */
   results: { chance?: number; parts: Part[] }[];
@@ -59,15 +60,15 @@ function plotDecision(s: GameState): Decision | null {
     secondsLeft: p.secondsLeft,
     total: p.total,
     choices: [
-      { key: 'block', label: 'Block', price: priceOf(blockCost(s, p)), enabled: canBlock(s), results: plain('Stops it'), look: 'good', run: blockPlot },
+      { key: 'block', label: 'Block', price: priceOf(blockCost(s, p)), enabled: canBlock(s), results: [...plain('Stops it'), ...(p.known ? plain(`Proof +${proofFrom(p, false)}`) : [])], look: 'good', run: blockPlot },
       p.known
-        ? { key: 'strike', label: 'Hit them first', price: { inf: strikeCost(s) }, enabled: canStrike(s), results: plain('Stops it, takes share, +heat'), look: 'hit', run: strikeFirst }
+        ? { key: 'blackmail', label: 'Blackmail', price: { proof: blackmailPrice(p) }, enabled: canBlackmail(s), results: [...plain('Stops it'), ...plain(canBlackmail(s) ? `+${ACTS.blackmail.secrets} secret` : `You have ${s.rivals[p.actor].receipts} proof`)], look: 'hit', run: blackmail }
         : { key: 'trace', label: 'Investigate', price: { inf: traceCost(s) }, enabled: canTrace(s), results: plain('Shows who it is'), run: tracePlot },
     ],
     fallback: {
       key: 'take',
       label: 'Take the hit',
-      results: [{ parts: [{ text: plotStakes(s, p), good: false }] }, ...plain(`Next attack: strength ×${boldness(s.unanswered + 1).toFixed(1)}`)],
+      results: [{ parts: [{ text: plotStakes(s, p), good: false }] }, ...plain(`${p.known ? `Proof +${proofFrom(p, true)}. ` : ''}Next attack ×${boldness(s.unanswered + 1).toFixed(1)}`)],
       run: takeHit,
     },
   };
@@ -94,6 +95,7 @@ function feudDecision(s: GameState): Decision | null {
   const f = s.feud;
   if (!f) return null;
   const [a, v] = [f.attacker, f.victim].map((i) => s.rivals[i].name.split(' ')[0]);
+  const [low, full] = (['suspected', 'public'] as const).map((seen) => act(FEUD_BADNESS[f.kind], seen));
   const paid = (key: FeudChoice, label: string, text: string): Choice => ({
     key, label, price: { inf: feudPrice(s, key) }, enabled: canFeud(s, key), results: plain(text), run: (g) => resolveFeud(g, key),
   });
@@ -106,11 +108,11 @@ function feudDecision(s: GameState): Decision | null {
     secondsLeft: f.secondsLeft,
     total: FEUD.seconds,
     choices: [
-      paid('pile', 'Pile on', `+${FEUD.pileShare}% share, +${FEUD.pileHeat} heat, angers ${v}`),
-      paid('report', 'Report', `Stops it. ${a}: +${FEUD.reportHeat} heat, angry`),
-      paid('warn', 'Warn', `Stops it. ${v} owes you, ${FEUD.truceSeconds}s`),
+      paid('pile', 'Pile on', `Damage ×${FEUD.pileOn}. You: +${FEUD.pileShare}% share, +${ACTS.pileOn.heat} heat`),
+      paid('report', 'Report', `It lands. ${a}: +${full.heat} heat, angry`),
+      paid('warn', 'Warn', `Stops it. Proof +${WEIGHT[FEUD_BADNESS[f.kind]]} on ${a}, truce with ${v}`),
     ],
-    fallback: { key: 'ignore', label: 'Stay out', results: plain('The attack lands'), run: (g) => resolveFeud(g, 'ignore') },
+    fallback: { key: 'ignore', label: 'Stay out', results: plain(`It lands. ${a}: +${low.heat} heat`), run: (g) => resolveFeud(g, 'ignore') },
   };
 }
 
