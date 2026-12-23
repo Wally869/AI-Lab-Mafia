@@ -5,7 +5,8 @@
  */
 
 /** Narrow screens show one of these at a time. */
-export type Tab = 'rivals' | 'lab';
+export const TABS = ['rivals', 'business', 'research', 'influence'] as const;
+export type Tab = (typeof TABS)[number];
 
 export type SheetState = 'profile' | 'settings' | 'log' | null;
 

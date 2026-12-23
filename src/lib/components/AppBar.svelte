@@ -2,6 +2,7 @@
   import type { GameController } from '../controller.svelte';
   import { TIERS } from '../game/constants';
   import { tierIndex } from '../game/helpers';
+  import Race from './Race.svelte';
   import { ui } from '../ui.svelte';
 
   let { g }: { g: GameController } = $props();
@@ -15,6 +16,7 @@
     <h1><b>{g.meta.labName || 'Your lab'}</b></h1>
     <p>Mafia · {tier.name} · run {g.state.runNumber}</p>
   </div>
+  <Race {g} />
   <button class="pill" onclick={() => (ui.sheet = 'profile')} aria-label="Founder profile"><b class="num">{g.meta.points}</b> pts</button>
   <button class="icon-btn" onclick={g.togglePause} disabled={g.state.ended} aria-label="Pause" title="Pause (P)">
     <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><rect x="3" y="2" width="3.5" height="12" /><rect x="9.5" y="2" width="3.5" height="12" /></svg>
