@@ -68,6 +68,7 @@
 </script>
 
 {#snippet who(i: number)}<span class="who" style:--c={s.rivals[i].color}><RivalIcon name={s.rivals[i].name} size={15} />{s.rivals[i].name}</span>{/snippet}
+{#snippet byDefault()}<span class="default" title="Happens when the time runs out">Default</span>{/snippet}
 {#snippet clock(left: number, of: number)}<i class="sit-clock" style:width="{Math.min(100, (left / of) * 100)}%"></i>{/snippet}
 
 <section class="situations" class:two={open > 0} aria-label="Situation" bind:this={root}>
@@ -97,7 +98,7 @@
         <p>{@render who(bid.bidder!)} wants {@render who(bid.target)} too.</p>
         <div class="sit-actions">
           <button class="act good" disabled={!canRaise(s)} onclick={g.raiseBid}><b>Raise<em>${fmt(raiseCost(s))}</em></b></button>
-          <button class="act" onclick={g.walkAway}><b>Let them have it</b><small>{TAKEOVER.refund * 100}% of your money back</small></button>
+          <button class="act" onclick={g.walkAway}><b>Let them have it{@render byDefault()}</b><small>{TAKEOVER.refund * 100}% of your money back</small></button>
         </div>
         {@render clock(bid.secondsLeft, bid.total)}
       </article>
@@ -108,7 +109,7 @@
         <div class="sit-actions">
           {#each FEUD_OPTIONS as o (o.key)}
             <button class="act" disabled={!canFeud(s, o.key)} onclick={() => g.resolveFeud(o.key)}>
-              <b>{o.label}{#if o.key !== 'ignore'}<em>{feudPrice(s, o.key)} inf</em>{/if}</b><small>{o.result(short(feud.attacker), short(feud.victim))}</small>
+              <b>{o.label}{#if o.key !== 'ignore'}<em>{feudPrice(s, o.key)} inf</em>{:else}{@render byDefault()}{/if}</b><small>{o.result(short(feud.attacker), short(feud.victim))}</small>
             </button>
           {/each}
         </div>
@@ -117,14 +118,13 @@
     {:else if kind === 'event' && event && s.event}
       <article class="situation fresh amber" data-id={id}>
         <h2>{event.title}<span class="num">{s.event.secondsLeft}s</span></h2>
-        <p>If you do not answer: <b>{event.options[event.options.length - 1].label}</b>.</p>
         <div class="sit-actions">
           {#each event.options as o, i (i)}
             {@const price = optionPrice(s, o)}
             {@const win = effectParts(s, o.win)}
             {@const lose = effectParts(s, o.lose)}
             <button class="act" disabled={!canPick(s, o)} onclick={() => g.resolveEvent(i)}>
-              <b>{o.label}{#if price.cash}<em>${fmt(price.cash)}</em>{:else if price.inf}<em>{price.inf} inf</em>{/if}</b>
+              <b>{o.label}{#if price.cash}<em>${fmt(price.cash)}</em>{:else if price.inf}<em>{price.inf} inf</em>{:else if i === event.options.length - 1}{@render byDefault()}{/if}</b>
               <small class="odds">{#if o.odds !== undefined}<em>{Math.round(o.odds * 100)}%</em>{/if}{#each win as p, k (k)}<i class={p.good ? 'good' : 'bad'}>{p.text}</i>{:else}<i>{o.odds !== undefined || price.cash || price.inf ? 'Problem solved' : 'Nothing happens'}</i>{/each}</small>
               {#if o.odds !== undefined}<small class="odds"><em>{Math.round((1 - o.odds) * 100)}%</em>{#each lose as p, k (k)}<i class={p.good ? 'good' : 'bad'}>{p.text}</i>{/each}</small>{/if}
             </button>
