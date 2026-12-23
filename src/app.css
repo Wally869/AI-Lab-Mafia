@@ -248,21 +248,22 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .situations { flex: none; display: grid; gap: 8px; padding: 8px 16px 0; }
 .act b { display: flex; justify-content: space-between; gap: 8px; }
 .act b em { flex: none; font-style: normal; }
-.situation { position: relative; min-width: 0; padding: 8px 12px 11px; border-radius: var(--rad); background: var(--s2); overflow: hidden; }
+.situation { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 8px 12px 11px; border-radius: var(--rad); background: var(--s2); overflow: hidden; }
 .situation.red { background: color-mix(in oklab, var(--red), var(--s1) 80%); }
 .situation.amber { background: color-mix(in oklab, var(--amber), var(--s1) 84%); }
 .situation.blue { background: color-mix(in oklab, var(--blue), var(--s1) 82%); }
 /* A new card fades in while it ignores clicks. */
 .situation.fresh { animation: arrive 0.5s ease-out; }
 @keyframes arrive { from { opacity: 0.35; } }
-.situation.idle { background: var(--s0); display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.situation.idle { background: var(--s0); justify-content: center; text-align: center; }
 .situation.idle h2 { justify-content: center; }
 .situation h2 { display: flex; justify-content: space-between; gap: 10px; font: 700 15px/1.3 var(--mono); }
 .situation p { color: var(--mut); font-size: 12px; margin-top: 3px; }
 .situation p b { color: var(--ink); }
 .situation p .bad { color: var(--red); }
 .who { display: inline-flex; align-items: center; gap: 4px; color: var(--c); font-weight: 700; vertical-align: bottom; }
-.sit-actions { display: flex; gap: 6px; margin-top: 7px; }
+/* Buttons fill the card, so they are equally tall in every event. */
+.sit-actions { flex: 1; display: flex; gap: 6px; margin-top: 7px; }
 .act { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 5px 12px; border-radius: 8px; background: var(--s0); font-size: 12px; }
 .act small { color: var(--mut); line-height: 1.35; }
 .act.good { background: var(--green); color: #08110c; }
