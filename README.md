@@ -69,7 +69,8 @@ with your moves under them, situation, your lab.
   counter-bids appear there, two at most (`hasRoom()`). A card keeps its side
   until it is done, and ignores clicks for its first half second. Each button shows price, odds and result.
 - **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
-  Each card always shows mood, current action, share, AGI, heat, favorite and caught attacks.
+  Each card always shows mood, current action, share, AGI, heat, proof and favorite attack.
+- **Heat bars:** solid is public, stripes are hidden: your secrets, or your proof against a rival.
 - Any open popup pauses the clock.
 - **Lab:** three columns, Business, Research and Influence. Each holds everything that makes or
   spends that resource: amount, main control, tiles. Tiles stay in place; locked ones say when
@@ -91,17 +92,28 @@ swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 - Compute slider: inference (revenue) vs training (research)
 - Pricing slider: cheap (more demand, grows share) vs costly (more margin, less demand)
 - Model generations as training runs that lock compute; Gen 4 unlocks the AGI run
-- Heat: 40+ taxes opex, 70+ taxes revenue, 100 = raid
+- **Heat** (`heat.ts`), the same rules for the player and for rivals:
+  - Every dirty act has a weight: awkward 3, shady 6, crime 12, public danger 20
+  - The part people see is heat now. The rest is a **secret**, and becomes heat when somebody tells
+    (a leak, a whistleblower, the senate). The more secrets, the more leaks. Coming clean costs a third
+  - A cover-up that works is one more secret. One that fails costs half as much again as the truth
+  - From 40 heat a lab is 20% slower, from 70 40% slower, at 100 it is raided
+  - Acts are declared as `act('crime', 'suspected')`; `npm test` rejects loose heat numbers in events
+- **Proof:** what you know about a rival. You get it from attackers you can name, from spying and from
+  labs you warn. Smear publishes it (a true story, no heat for you); blackmail stops an attack with it.
+  Without proof, Smear is only a rumor
+- **The final run**, yours or a rival's (from 75% AGI): nothing cools, everybody attacks, and
+  sabotage gets stronger the closer it is
 - **Plots** (`rivalry.ts`): rivals announce every attack with a countdown and its exact cost.
-  Block it, or find out who it is and hit first. Fairness rule: what, how much and when are never
+  Block it, or find out who it is and blackmail them. Fairness rule: what, how much and when are never
   hidden; only *who* can be. Mood and favorite attack are the clues.
 - **Emboldened rivals:** each attack that lands makes the next one 80% stronger, until you
-  block or hit back
+  block or blackmail
 - **Grudges:** hostile ops make a rival attack more often
 - **Contested takeovers:** a bid takes 20s, and other rivals can outbid you. The bid clock waits
   when two decisions are open, so stalling does not help
-- **Feuds:** rivals attack each other. Pile on, report the attacker, warn the victim or stay out
-- **Rival heat:** smears, reports and caught attacks add heat. At 100 the rival is raided
+- **Feuds:** rivals attack each other. Pile on, report the attacker, warn the victim (truce and proof)
+  or stay out
 - **Singularity stages:** Hype, Disruption, Panic, Singularity, set by the leading lab. Events get
   faster and stranger. Cyberattacks hit you or a rival without warning
 - **Research upgrades:** agents, red team, intelligence and interpretability compete with training

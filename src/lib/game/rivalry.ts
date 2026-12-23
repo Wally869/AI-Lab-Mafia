@@ -3,8 +3,9 @@
  * takeovers. Fairness rule for plots: what is coming, how much it costs and
  * how long is left are never hidden. Only the attacker's name can be.
  */
-import { AGI_RUN, ECON, GRUDGE, OP_COOLDOWNS, PERK, PLOTS, TAKEOVER, TECH, REVENGE_POINTS } from './constants';
-import { addHeat, addRivalHeat, endGame, heatStr, pushLog } from './effects';
+import { AGI_RUN, ECON, GRUDGE, OP_COOLDOWNS, PERK, PLOTS, STAGES, TAKEOVER, TECH, REVENGE_POINTS } from './constants';
+import { commit, endGame, exposeSecrets, heatStr, leakSize, pushLog } from './effects';
+import { ACTS, attempt, HEAT, PLOT_BADNESS, WEIGHT } from './heat';
 import { acquisitionCost, aliveRivals, fmt, hasPerk, infPrice, moneyUnit, opInfluenceCost } from './helpers';
 import { hasRoom } from './world';
 import type { GameState, Plot, PlotKind, Rival, Takeover } from './types';
@@ -44,38 +45,39 @@ function aggression(s: GameState): number {
   if (s.agiProgress !== null) return 1;
   const size = clamp((s.share - ECON.attackShareFloor) / ECON.attackShareRamp, 0, 1);
   const anger = aliveRivals(s).some((r) => r.grudge >= GRUDGE.attackFloor) ? 0.7 : 0;
-  return Math.max(PLOTS.smallLabAggression, size, anger);
+  return Math.max(PLOTS.smallLabAggression, STAGES[s.stage].pressure, size, anger);
 }
 
-function rollPower(s: GameState, kind: PlotKind, aggr: number): number {
+/** Damage before boldness. A leak is not rolled: it is what you have to hide. */
+function rollPower(s: GameState, kind: Exclude<PlotKind, 'leak'>, aggr: number): number {
   const roll = 0.8 + Math.random() * 0.4;
-  const hot = s.heat >= ECON.heatRevenueThreshold ? 1.3 : 1;
   const r1 = (v: number) => Math.round(v * 10) / 10;
   switch (kind) {
     case 'undercut':
-      return r1(clamp((0.6 + 1.6 * aggr) * roll * hot, 0.1, Math.max(0.1, s.share * 0.35)));
+      return r1(clamp((0.6 + 1.6 * aggr) * roll, 0.1, Math.max(0.1, s.share * 0.35)));
     case 'headhunt':
       return Math.round((12 + 13 * aggr) * roll);
-    case 'leak':
-      return Math.round((6 + 7 * aggr) * roll * hot);
     case 'sabotage':
-      return Math.round((s.agiProgress !== null ? 11 : 30) * roll);
+      // The closer you are, the harder they hit.
+      return Math.round((s.agiProgress !== null ? PLOTS.runSabotage * (1 + s.agiProgress / 100) : 30) * roll);
   }
 }
 
 export function maybeAnnouncePlot(s: GameState): void {
   if (s.ended || s.plot || !hasRoom(s) || s.plotCooldown > 0 || s.ticks < PLOTS.graceSeconds) return;
   const aggr = aggression(s);
-  if (Math.random() > PLOTS.chance * aggr) return;
+  if (Math.random() > (s.agiProgress !== null ? PLOTS.chanceRun : PLOTS.chance * aggr)) return;
   const pool = s.rivals.map((r, i) => ({ r, i })).filter(({ r }) => alive(r) && r.truce <= 0);
   if (pool.length === 0) return;
 
   // Sabotage must land while the run still matters, or it is not worth announcing.
   const left = runSecondsLeft(s);
   const running = left > PLOTS.minWarnSeconds;
-  const kinds: PlotKind[] = running
-    ? ['sabotage', 'sabotage', 'undercut', 'leak', 'headhunt']
-    : ['undercut', 'leak', 'headhunt'];
+  const kinds: PlotKind[] = s.agiProgress !== null ? (running ? ['sabotage', 'sabotage', 'sabotage'] : [])
+    : running ? ['sabotage', 'sabotage', 'undercut', 'headhunt'] : ['undercut', 'headhunt'];
+  // Nothing to hide, nothing to leak. The more you hide, the more often somebody talks.
+  if (s.secrets >= HEAT.worthLeaking) for (let i = 0; i < Math.min(HEAT.leakMost, Math.ceil(s.secrets / HEAT.perLeak)); i++) kinds.push('leak');
+  if (kinds.length === 0) return;
   const kind = kinds[Math.floor(Math.random() * kinds.length)];
 
   const actor = weightedPick(pool, ({ r }) => r.grow * (1 + r.grudge / 25) * (r.signature === kind ? PLOTS.signatureWeight : 1));
@@ -89,7 +91,7 @@ export function maybeAnnouncePlot(s: GameState): void {
     (s.agiProgress !== null ? PLOTS.warnSecondsRun : PLOTS.warnSeconds) + (insider ? PERK.insiderSeconds : 0) + s.tech.intel;
   const total = kind === 'sabotage' ? Math.min(warn, left - 1) : warn;
   const bold = boldness(s.unanswered);
-  const power = Math.round(rollPower(s, kind, aggr) * bold * 10) / 10;
+  const power = kind === 'leak' ? leakSize(s) : Math.round(rollPower(s, kind, aggr) * bold * 10) / 10;
   s.plot = { kind, actor: actor.i, known, suspects, power, secondsLeft: total, total };
   if (known) actor.r.doing = 'Attacking you';
 }
@@ -103,15 +105,18 @@ export function plotStakes(s: GameState, p: Plot): string {
     case 'undercut':
       return `−${Math.min(p.power, Math.max(0, s.share - 0.5)).toFixed(1)}% market share`;
     case 'headhunt':
-      return `−${p.power}% of banked research, research halved for 10s`;
+      return `−${p.power}% research, then half speed for 10s`;
     case 'leak': {
-      const h = p.power * s.heatGainMult;
+      const h = Math.min(p.power, s.secrets) * s.heatGainMult;
       return `+${Number.isInteger(h) ? h : h.toFixed(1)} heat`;
     }
     case 'sabotage':
-      return `−${p.power}% ${s.agiProgress !== null ? 'AGI run' : 'training'} progress`;
+      return `−${sabotageHit(s, p)}% ${s.agiProgress !== null ? 'AGI run' : 'training'} progress`;
   }
 }
+
+/** Opsec halves it. */
+const sabotageHit = (s: GameState, p: Plot): number => Math.round(p.power * (s.opsec ? PLOTS.opsec : 1) * 10) / 10;
 
 /** Price of a guaranteed block. It grows with what is at stake. */
 export function blockCost(s: GameState, p: Plot): { cash: number; influence: number } {
@@ -120,21 +125,23 @@ export function blockCost(s: GameState, p: Plot): { cash: number; influence: num
     return { cash: Math.round((PLOTS.blockCashUnits * moneyUnit(s) * off) / 10) * 10, influence: 0 };
   }
   const rate = PLOTS.blockPerPower[p.kind === 'leak' ? 'leak' : s.agiProgress !== null ? 'run' : 'training'];
-  return { cash: 0, influence: infPrice(s, p.power * rate * off) };
+  const stake = p.kind === 'leak' ? Math.min(p.power, s.secrets) : sabotageHit(s, p);
+  return { cash: 0, influence: infPrice(s, stake * rate * off) };
 }
 
 export const traceCost = (s: GameState): number => infPrice(s, PLOTS.traceCost);
-export const strikeCost = (s: GameState): number => infPrice(s, PLOTS.strikeCost);
 
-function closePlot(s: GameState): void {
+/** Proof you get from an attacker you can name: all of it if the attack lands, half if you stop it. */
+export const proofFrom = (p: Plot, landed: boolean): number => (!p.known ? 0 : landed ? WEIGHT[PLOT_BADNESS[p.kind]] : attempt(PLOT_BADNESS[p.kind]));
+
+function closePlot(s: GameState, landed: boolean): void {
   if (s.plot?.known) {
     const r = s.rivals[s.plot.actor];
-    r.caught.push(s.plot.kind);
+    r.receipts += proofFrom(s.plot, landed);
     r.doing = '';
-    addRivalHeat(s, r, PLOTS.knownHeat);
   }
   s.plot = null;
-  s.plotCooldown = s.agiProgress !== null ? PLOTS.gapRun : PLOTS.gap;
+  s.plotCooldown = s.agiProgress !== null ? PLOTS.gapRun : STAGES[s.stage].attackGap;
 }
 
 export function canBlock(s: GameState): boolean {
@@ -156,7 +163,7 @@ export function blockPlot(s: GameState): void {
   };
   s.unanswered = 0;
   pushLog(s, `BLOCKED: ${text[s.plot.kind]}`);
-  closePlot(s);
+  closePlot(s, false);
 }
 
 export function canTrace(s: GameState): boolean {
@@ -172,27 +179,21 @@ export function tracePlot(s: GameState): void {
   pushLog(s, `Traced: ${s.rivals[s.plot.actor].name} is behind it.`);
 }
 
-/** Only an identified attacker can be hit. A guess never stops an attack. */
-export function canStrike(s: GameState): boolean {
-  return !s.ended && s.plot !== null && s.plot.known && s.influence >= strikeCost(s);
-}
+/** Proof needed to make them stop: as bad as what they are doing. */
+export const blackmailPrice = (p: Plot): number => WEIGHT[PLOT_BADNESS[p.kind]];
+export const canBlackmail = (s: GameState): boolean =>
+  !s.ended && s.plot !== null && s.plot.known && s.rivals[s.plot.actor].receipts >= blackmailPrice(s.plot);
 
-/** Hit the attacker before the attack lands. */
-export function strikeFirst(s: GameState): void {
+/** Use what you know instead of publishing it. The attack stops, and you have one more secret. */
+export function blackmail(s: GameState): void {
   const p = s.plot;
-  if (!p || !canStrike(s)) return;
-  s.influence -= strikeCost(s);
-  addHeat(s, PLOTS.strikeHeat);
-  if (s.ended) return;
+  if (!p || !canBlackmail(s)) return;
   const r = s.rivals[p.actor];
+  r.receipts -= blackmailPrice(p);
   s.unanswered = 0;
-  const taken = Math.min(PLOTS.strikeShare / r.defense, r.share);
-  r.share -= taken;
-  s.share += taken;
-  r.agi = Math.max(0, r.agi - PLOTS.strikeAgi);
-  provoke(r, GRUDGE.perOp / 2);
-  pushLog(s, `STRUCK FIRST: ${r.name}'s plan leaks before it starts. +${taken.toFixed(1)}% share, their AGI progress slips ${PLOTS.strikeAgi}%.`);
-  closePlot(s);
+  pushLog(s, `You send ${r.name} one page of the folder. They call it off, very politely.`);
+  commit(s, ACTS.blackmail);
+  if (!s.ended) closePlot(s, false);
 }
 
 function landPlot(s: GameState, p: Plot): void {
@@ -215,7 +216,7 @@ function landPlot(s: GameState, p: Plot): void {
       pushLog(s, `${who} hires your engineers away. ${stakes}.`);
       break;
     case 'leak': {
-      const h = heatStr(addHeat(s, p.power));
+      const h = heatStr(exposeSecrets(s, p.power));
       pushLog(
         s,
         p.known && actor.signature === 'leak'
@@ -225,13 +226,11 @@ function landPlot(s: GameState, p: Plot): void {
       break;
     }
     case 'sabotage':
-      if (s.opsec && Math.random() < 0.75) {
-        pushLog(s, 'Opsec intercepts a contractor with a suspicious badge. The sabotage fails.');
-      } else if (s.agiProgress !== null) {
-        s.agiProgress = Math.max(0, s.agiProgress - p.power);
+      if (s.agiProgress !== null) {
+        s.agiProgress = Math.max(0, s.agiProgress - sabotageHit(s, p));
         pushLog(s, `SABOTAGE: ${who} corrupts your AGI checkpoint. ${stakes}.`);
       } else if (s.training) {
-        s.training.done = Math.max(0, s.training.done - (s.training.total * p.power) / 100);
+        s.training.done = Math.max(0, s.training.done - (s.training.total * sabotageHit(s, p)) / 100);
         pushLog(s, `SABOTAGE: ${who} hits your training run. ${stakes}.`);
       }
       break;
@@ -242,17 +241,17 @@ function landPlot(s: GameState, p: Plot): void {
 export function takeHit(s: GameState): void {
   if (!s.plot || s.ended) return;
   landPlot(s, s.plot);
-  closePlot(s);
+  closePlot(s, true);
 }
 
 export function tickPlot(s: GameState): void {
   if (s.plotCooldown > 0) s.plotCooldown -= 1;
   const p = s.plot;
   if (!p) return;
-  const moot = p.kind === 'sabotage' && !s.training && s.agiProgress === null;
+  const moot = p.kind === 'sabotage' ? !s.training && s.agiProgress === null : p.kind === 'leak' && s.secrets <= 0;
   if (moot || !alive(s.rivals[p.actor])) {
-    pushLog(s, 'An attack against you falls apart on its own.');
-    closePlot(s);
+    pushLog(s, p.kind === 'leak' && moot ? 'The leak has nothing left to tell. The journalist goes home.' : 'An attack against you falls apart on its own.');
+    closePlot(s, false);
     return;
   }
   p.secondsLeft -= 1;
@@ -281,7 +280,7 @@ export function launchTakeover(s: GameState, target: Rival): void {
   planCounter(s);
   provoke(target);
   pushLog(s, `You launch a hostile bid for ${target.name}. $${fmt(cost)} in escrow. The other labs are watching.`);
-  addHeat(s, TAKEOVER.launchHeat);
+  commit(s, ACTS.bidOpens);
 }
 
 export function raiseCost(s: GameState): number {
@@ -364,7 +363,7 @@ export function tickTakeover(s: GameState): void {
     s.incomeMult *= 1.1;
     pushLog(s, `You own ${target.name}. 'A merger of equals,' says the press release. Income +10%, and the FTC buys a whiteboard.`);
     for (const r of aliveRivals(s)) provoke(r, GRUDGE.perOp / 2);
-    addHeat(s, TAKEOVER.closeHeat);
+    commit(s, ACTS.bidCloses);
     if (!s.ended && aliveRivals(s).length === 0) {
       endGame(s, 'consolidation', 'There is no industry left. There is only you. The DOJ files something described as historic.');
     }

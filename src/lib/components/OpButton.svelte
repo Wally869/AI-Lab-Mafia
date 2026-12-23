@@ -20,6 +20,6 @@
 
 <Tile
   name={op.name} cost={opCostLabel(s, op.key, target)} sub={blocker ?? op.sub(s, target)} full={op.full}
-  side={cd > 0 ? `${cd}s` : op.heat ? opHeatLabel(s, op.heat) : ''} tone={cd > 0 ? '' : 'heat'}
+  side={cd > 0 ? `${cd}s` : op.act ? opHeatLabel(s, op.act(s, target)) : ''} tone={cd > 0 ? '' : 'heat'}
   left={cd / OP_COOLDOWNS[op.key]} disabled={!canRunOp(s, op.key) || blocker !== null} onclick={run}
 />

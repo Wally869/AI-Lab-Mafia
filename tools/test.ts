@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import { PLOTS, REVENGE_POINTS, RIVAL_DEFS, TIERS } from '../src/lib/game/constants';
 import { addRivalHeat, endGame, pushLog } from '../src/lib/game/effects';
-import { playerAgi, settlementPreview } from '../src/lib/game/helpers';
+import { act, drag, GOOD, GREAT, HEAT, WEIGHT, type Badness } from '../src/lib/game/heat';
+import { opInfluenceCost, playerAgi, researchRate, settlementPreview } from '../src/lib/game/helpers';
 import { newMeta, parseMeta, settleRun, togglePerk } from '../src/lib/game/meta';
 import { effectParts, EVENTS, optionPrice, resolveEvent } from '../src/lib/game/events';
 import { decide, decisions } from '../src/lib/game/decisions';
-import { openDecisions, resolveFeud } from '../src/lib/game/world';
-import { blockCost, blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, takeHit, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
-import { createGame, tick } from '../src/lib/game/sim';
+import { coolRivals, openDecisions, resolveFeud } from '../src/lib/game/world';
+import { blackmail, blockCost, blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, takeHit, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { createGame, runOp, tick, tickRivals, tickSecond } from '../src/lib/game/sim';
 import type { GameState, PlotKind } from '../src/lib/game/types';
 import { DATA } from '../src/lib/standard/data';
 import * as L from '../src/lib/standard/sim';
@@ -69,6 +70,7 @@ test('an attack costs exactly what the warning said, and the log says so', () =>
   assert.ok(s.log[0].text.includes('unidentified'));
 
   const h = rich();
+  h.secrets = 10;
   plot(h, 'leak', 10);
   h.heatGainMult = 0.6;
   assert.equal(plotStakes(h, h.plot!), '+6 heat');
@@ -101,16 +103,23 @@ test('block always works and is refused when broke', () => {
   assert.equal(canBlock(poor), false);
 });
 
-test('an unknown attacker cannot be hit; a traced one can', () => {
+test('blackmail needs a name and enough proof, spends the proof and leaves a secret', () => {
   const s = rich();
-  plot(s, 'leak', 5);
-  strikeFirst(s);
+  plot(s, 'undercut', 2);
+  s.rivals[0].receipts = 6;
+  blackmail(s);
   assert.ok(s.plot !== null, 'a guess is not a defense');
   tracePlot(s);
   assert.deepEqual(s.plot!.suspects, [0]);
-  strikeFirst(s);
+  s.rivals[0].receipts = 5;
+  blackmail(s);
+  assert.ok(s.plot !== null, 'not enough proof');
+  s.rivals[0].receipts = 10;
+  blackmail(s);
   assert.equal(s.plot, null);
-  assert.ok(s.rivals[0].heat > 0, 'a caught attacker draws attention');
+  assert.equal(s.share, 30);
+  assert.equal(s.secrets, 6);
+  assert.equal(s.rivals[0].receipts, 4 + 3, 'spent, plus proof of the attempt');
 });
 
 test('protection costs more when more is at stake', () => {
@@ -168,7 +177,7 @@ test('events do exactly what the button says', () => {
   }
 });
 
-test('feuds: report heats the attacker, a warned victim leaves you alone, share is conserved', () => {
+test('feuds: a reported crime is public, a warning brings proof and a truce, share is conserved', () => {
   const at = (c: 'pile' | 'report' | 'warn' | 'ignore') => {
     const s = rich();
     const before = total(s);
@@ -177,8 +186,9 @@ test('feuds: report heats the attacker, a warned victim leaves you alone, share 
     assert.ok(Math.abs(total(s) - before) < 1e-9);
     return s;
   };
-  assert.ok(at('report').rivals[0].heat >= 30);
-  assert.ok(at('warn').rivals[1].truce > 0);
+  assert.equal(at('report').rivals[0].heat, WEIGHT.shady);
+  assert.equal(at('ignore').rivals[0].heat, WEIGHT.shady / 2);
+  assert.ok(at('warn').rivals[1].truce > 0 && at('warn').rivals[0].receipts === WEIGHT.shady);
   assert.ok(at('pile').share > 30);
   assert.ok(at('ignore').rivals[0].share > at('warn').rivals[0].share);
 });
@@ -218,7 +228,7 @@ test('takeover: win, counter-bid, raise, lose', () => {
 
 test('every decision has a free default that does what the clock does', () => {
   const setups: [string, (s: GameState) => void][] = [
-    ...(['undercut', 'headhunt', 'leak', 'sabotage'] as const).map((k): [string, (s: GameState) => void] => [k, (s) => { s.agiProgress = 50; plot(s, k, 10); }]),
+    ...(['undercut', 'headhunt', 'leak', 'sabotage'] as const).map((k): [string, (s: GameState) => void] => [k, (s) => { s.agiProgress = 50; s.secrets = 10; plot(s, k, 10); }]),
     ['bid', (s) => { launchTakeover(s, s.rivals[1]); s.takeover!.bidder = 2; s.takeover!.secondsLeft = 1; }],
     ['feud', (s) => { s.feud = { attacker: 1, victim: 2, kind: 'share', power: 2, secondsLeft: 1 }; }],
     ...EVENTS.map((e): [string, (s: GameState) => void] => [e.id, (s) => { s.event = { id: e.id, secondsLeft: 1 }; }]),
@@ -238,7 +248,7 @@ test('every decision has a free default that does what the clock does', () => {
 
 test('taking the hit does the same as running out of time', () => {
   const [now, later] = [rich(), rich()];
-  for (const s of [now, later]) plot(s, 'leak', 10);
+  for (const s of [now, later]) { s.secrets = 10; plot(s, 'leak', 10); }
   takeHit(now);
   tickPlot(later);
   assert.equal(now.plot, null);
@@ -297,30 +307,136 @@ test('profiles from v0.6 load; perks respect slots', () => {
 
 test('200 bot runs: numbers stay finite and share is conserved', () => {
   for (let i = 0; i < 200; i++) {
-    const s = play(TIERS[i % 5].min, { ...BASE, ops: ['sab', 'acq', 'pr', 'poach', 'smear', 'spy'], defend: i % 2 ? 'block' : 'strike', perks: ['raider', 'insider', 'dumping', 'autopilot'] }, i);
+    const s = play(TIERS[i % 5].min, { ...BASE, ops: ['sab', 'acq', 'pr', 'poach', 'smear', 'spy'], defend: i % 2 ? 'block' : 'blackmail', perks: ['raider', 'insider', 'dumping', 'autopilot'] }, i);
     assert.ok(s.ended, `run ${i} ended`);
     for (const v of [s.cash, s.research, s.influence, s.share, s.heat, playerAgi(s)]) assert.ok(Number.isFinite(v) && v >= 0, `run ${i}`);
     assert.ok(Math.abs(total(s) - 100) < 1e-6, `run ${i} share ${total(s)}`);
   }
 });
 
-test('a file only records attacks the player could identify', () => {
-  const s = rich();
-  plot(s, 'leak', 5);
-  blockPlot(s);
-  assert.deepEqual(s.rivals[0].caught, []);
-  plot(s, 'leak', 5);
+test('proof: nothing from strangers, half from an attempt, all from a crime that landed', () => {
+  const s = Object.assign(rich(), { agiProgress: 50 });
+  const r = s.rivals[0];
+  plot(s, 'sabotage', 5);
+  takeHit(s);
+  assert.equal(r.receipts, 0);
+  plot(s, 'sabotage', 5);
   tracePlot(s);
-  strikeFirst(s);
-  assert.deepEqual(s.rivals[0].caught, ['leak']);
+  blockPlot(s);
+  assert.equal(r.receipts, WEIGHT.crime / 2);
+  plot(s, 'sabotage', 5);
+  tracePlot(s);
+  takeHit(s);
+  assert.equal(r.receipts, WEIGHT.crime * 1.5);
+});
+
+test('a true story costs no heat and publishes the proof; a rumor is weak, dirty and wears out', () => {
+  const s = rich();
+  s.targetIdx = 1;
+  s.rivals[1].receipts = 18;
+  const price = opInfluenceCost(s, 'smear');
+  runOp(s, 'smear');
+  assert.deepEqual([s.heat, s.secrets, s.rivals[1].heat, s.rivals[1].receipts], [0, 0, 24, 0]);
+  assert.equal(opInfluenceCost(s, 'smear'), price, 'the truth does not wear out');
+  s.cooldowns.smear = 0;
+  runOp(s, 'smear');
+  assert.deepEqual([s.heat, s.secrets, s.rivals[1].heat], [3, 3, 30]);
+  assert.ok(opInfluenceCost(s, 'smear') > price);
+});
+
+test('the weight of an act never disappears: heat now plus secrets later', () => {
+  for (const bad of Object.keys(WEIGHT) as Badness[]) for (const seen of ['public', 'suspected', 'secret'] as const) {
+    const a = act(bad, seen);
+    assert.equal(a.heat + a.secrets, WEIGHT[bad]);
+  }
+  const s = rich();
+  s.targetIdx = 0;
+  s.rivals[0].agi = 50;
+  runOp(s, 'sab');
+  assert.deepEqual([s.heat, s.secrets], [6, 6]);
+  plot(s, 'leak', 6);
+  tickPlot(s);
+  assert.deepEqual([s.heat, s.secrets], [12, 0]);
+});
+
+test('coming clean disarms a leak and costs a third', () => {
+  const s = rich();
+  s.secrets = 24;
+  plot(s, 'leak', 24);
+  runOp(s, 'confess');
+  assert.ok(Math.abs(s.heat - 8) < 1e-9 && s.secrets === 0);
+  tickPlot(s);
+  assert.equal(s.plot, null);
+  assert.ok(Math.abs(s.heat - 8) < 1e-9);
+  assert.equal(s.unanswered, 0);
+});
+
+test('nobody leaks when there is nothing to hide', () => {
+  for (let i = 0; i < 300; i++) {
+    const s = rich();
+    maybeAnnouncePlot(s);
+    assert.notEqual(s.plot?.kind, 'leak');
+  }
+});
+
+test('events: every heat comes from the scale, and a failed lie costs half as much again', () => {
+  const w = Object.values(WEIGHT);
+  const allowed = new Set([...w, ...w.map((x) => x / 2), ...w.map((x) => Math.round(x * 1.5)), ...w.map((x) => Math.round(x * 0.75)), GOOD.heat, GREAT.heat]);
+  for (const e of EVENTS) for (const o of e.options) for (const f of [o.win, o.lose]) {
+    for (const v of [f?.heat, f?.leaderHeat]) if (v) assert.ok(allowed.has(v), `${e.id} ${o.label}: ${v}`);
+  }
+  // Blaming the leader gives them what you would have had; a failed lie half as much again.
+  for (const e of EVENTS) for (const o of e.options) if (o.win?.leaderHeat) {
+    const free = e.options[e.options.length - 1].win!.heat!;
+    assert.equal(o.win.leaderHeat, free, e.id);
+    assert.equal(o.lose!.heat, Math.round(free * 1.5), e.id);
+  }
+});
+
+test('heat slows both sides the same way', () => {
+  assert.deepEqual([39, 40, 69, 70].map(drag), [1, HEAT.slow, HEAT.slow, HEAT.crawl]);
+  const speed = (heat: number) => {
+    const s = rich();
+    Object.assign(s.rivals[0], { heat, share: 20, grow: 1 });
+    s.ticks = 0;
+    tickRivals(s);
+    return s.rivals[0].agi;
+  };
+  assert.ok(Math.abs(speed(50) / speed(0) - HEAT.slow) < 1e-9);
+  const lab = (heat: number) => researchRate(Object.assign(rich(), { heat, researchers: 9, groundCompute: 50 }));
+  assert.ok(Math.abs(lab(50) / lab(0) - HEAT.slow) < 1e-9);
+});
+
+test('the final run: nothing cools, sabotage grows, and rivals in theirs heat up', () => {
+  const s = Object.assign(rich(), { agiProgress: 10, heat: 20, groundCompute: 50 });
+  tickSecond(s);
+  assert.ok(s.heat > 20);
+  const mean = (agiProgress: number) => {
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < 400; i++) {
+      const g = Object.assign(rich(), { agiProgress });
+      maybeAnnouncePlot(g);
+      if (g.plot?.kind === 'sabotage') { sum += g.plot.power; n++; }
+    }
+    assert.ok(n > 300, 'the final run is attacked at every chance');
+    return sum / n;
+  };
+  assert.ok(mean(80) > mean(5) * 1.4);
+  const r = Object.assign(rich().rivals[0], { agi: 80, heat: 30 });
+  const g = rich();
+  g.rivals[0] = r;
+  tickRivals(g);
+  coolRivals(g);
+  assert.ok(g.rivals[0].heat > 30);
 });
 
 test('ignored attacks embolden rivals until the player pushes back', () => {
   const s = rich();
-  plot(s, 'leak', 5);
+  plot(s, 'undercut', 2);
   tickPlot(s);
   assert.equal(s.unanswered, 1);
-  plot(s, 'leak', 5);
+  plot(s, 'undercut', 2);
   blockPlot(s);
   assert.equal(s.unanswered, 0);
 });

@@ -26,7 +26,8 @@ import {
   TIERS,
   TRAIN_RUNS,
 } from './constants';
-import { addHeat, addRivalHeat, endGame, heatStr, pushLog } from './effects';
+import { addHeat, addRivalHeat, commit, endGame, heatStr, inFinalRun, pushLog, storySize } from './effects';
+import { ACTS, drag, GOOD, HEAT } from './heat';
 import { eventById, resolveEvent } from './events';
 import {
   acquisitionCost,
@@ -77,9 +78,9 @@ export function createGame(meta: FounderMeta): GameState {
     grow: growth[i],
     agi: 0,
     heat: 0,
+    receipts: 0,
     truce: 0,
     doing: '',
-    caught: [],
     warnedAgi50: false,
     warnedAgi80: false,
     warnedShare45: false,
@@ -92,6 +93,7 @@ export function createGame(meta: FounderMeta): GameState {
     research: 0,
     influence: tier.influence,
     heat: 0,
+    secrets: 0,
     share: PLAYER_START_SHARE,
     openMarket: OPEN_MARKET_START,
     groundCompute: tier.datacenters * 8 + (tier.datacenters > 0 ? 1 : 0),
@@ -136,7 +138,7 @@ export function createGame(meta: FounderMeta): GameState {
         : i === 0 && tier.datacenters > 0 ? 1
         : 0,
     })),
-    cooldowns: { pr: 0, poach: 0, spy: 0, smear: 0, sab: 0, bribe: 0, acq: 0 },
+    cooldowns: { pr: 0, poach: 0, spy: 0, smear: 0, sab: 0, bribe: 0, acq: 0, confess: 0 },
     rivals,
     perks,
     league: tier.league,
@@ -234,7 +236,7 @@ export function buyScience(s: GameState, index: 0 | 1): void {
     const grabbed = Math.min(0.5, s.openMarket);
     s.openMarket -= grabbed;
     s.share += grabbed;
-    addHeat(s, -5);
+    commit(s, GOOD);
     pushLog(s, 'Paper published. Citations roll in, regulators soften. +10 influence.');
   }
 }
@@ -253,7 +255,7 @@ export function startTraining(s: GameState): void {
     s.research -= AGI_RUN.research;
     s.cash -= AGI_RUN.cash;
     s.agiProgress = 0;
-    addHeat(s, 10);
+    commit(s, ACTS.agiRun);
     pushLog(s, 'THE AGI RUN BEGINS. Someone leaks it within the hour. The world holds its breath.');
   }
 }
@@ -270,6 +272,8 @@ export function canRunOp(s: GameState, key: OpKey): boolean {
       return t !== null;
     case 'sab':
       return t !== null && t.agi >= 8;
+    case 'confess':
+      return s.secrets > 0;
     case 'acq':
       return s.takeover === null && t !== null && canAcquire(s, t) && s.cash >= acquisitionCost(s, t);
     default:
@@ -286,7 +290,6 @@ export function runOp(s: GameState, key: OpKey): void {
       s.cash -= prCost(s);
       s.prUses += 1;
       s.cooldowns.pr = OP_COOLDOWNS.pr;
-      addHeat(s, 2);
       // Free customers first; the shortfall is raided from rivals at reduced
       // efficiency so the blitz stays useful when the open market runs dry.
       const want = (0.6 + 0.5 * s.gen) * (0.8 + Math.random() * 0.5);
@@ -322,7 +325,7 @@ export function runOp(s: GameState, key: OpKey): void {
       s.influence -= opInfluenceCost(s, 'poach');
       s.poachUses += 1;
       s.cooldowns.poach = OP_COOLDOWNS.poach;
-      addHeat(s, 6);
+      commit(s, ACTS.poach);
       s.researchers += ECON.poachResearchers;
       target.agi = Math.max(0, target.agi - ECON.poachAgi);
       pushLog(s, `${ECON.poachResearchers} researchers leave ${target.name} for you. Their AGI progress slips ${ECON.poachAgi}%.`);
@@ -333,24 +336,29 @@ export function runOp(s: GameState, key: OpKey): void {
       if (!target) return;
       s.influence -= opInfluenceCost(s, 'spy');
       s.cooldowns.spy = OP_COOLDOWNS.spy;
-      addHeat(s, 10);
+      commit(s, ACTS.spy);
       const gain = spyGain(s);
       s.research += gain;
-      pushLog(s, `A USB stick changes hands in a parking garage. +${gain} research from ${target.name}'s checkpoints.`);
+      target.receipts += HEAT.dirt;
+      pushLog(s, `A USB stick changes hands in a parking garage. +${gain} research from ${target.name}, and ${HEAT.dirt} heat worth of proof.`);
       provoke(target);
       break;
     }
     case 'smear': {
       if (!target) return;
       s.influence -= opInfluenceCost(s, 'smear');
-      s.smearUses += 1;
+      const proof = target.receipts > 0;
+      if (!proof) s.smearUses += 1;
       s.cooldowns.smear = OP_COOLDOWNS.smear;
-      addHeat(s, 8);
+      commit(s, proof ? ACTS.story : ACTS.rumor);
       const lost = Math.min(ECON.smearShare / target.defense, target.share);
       target.share -= lost;
       s.openMarket += lost;
-      const hot = Math.round(ECON.smearHeat / target.defense);
-      pushLog(s, `The story about ${target.name} is mostly true. ${target.name} +${hot} heat, −${lost.toFixed(1)}% share.`);
+      const hot = storySize(target);
+      target.receipts -= Math.min(target.receipts, HEAT.storyMax);
+      pushLog(s, proof
+        ? `A journalist gets the whole folder on ${target.name}: names, dates, invoices. ${target.name} +${hot} heat, −${lost.toFixed(1)}% share.`
+        : `A rumor about ${target.name} does the rounds. Nobody can prove it. ${target.name} +${hot} heat, −${lost.toFixed(1)}% share.`);
       provoke(target);
       addRivalHeat(s, target, hot);
       break;
@@ -360,7 +368,7 @@ export function runOp(s: GameState, key: OpKey): void {
       s.influence -= opInfluenceCost(s, 'sab');
       s.sabUses += 1;
       s.cooldowns.sab = OP_COOLDOWNS.sab;
-      addHeat(s, 15);
+      commit(s, ACTS.sabotage);
       target.agi = Math.max(0, target.agi - ECON.sabotageAgi);
       pushLog(s, `A 'power grid incident' corrupts ${target.name}'s checkpoint. Their AGI progress slips back ${ECON.sabotageAgi}%.`);
       provoke(target);
@@ -372,12 +380,20 @@ export function runOp(s: GameState, key: OpKey): void {
       const catchChance = 0.2 + s.heat / 300;
       if (Math.random() < catchChance) {
         s.influence = Math.max(0, s.influence - 15);
-        const h = addHeat(s, 18);
+        const h = commit(s, ACTS.bribeCaught);
         pushLog(s, `The 'regulator' was wearing a wire. ${heatStr(h)}, and your contacts stop returning calls.`);
       } else {
-        addHeat(s, -30);
+        addHeat(s, -HEAT.bribe);
         pushLog(s, 'A generous donation to the Committee for Responsible Innovation. Files go missing.');
       }
+      break;
+    }
+    case 'confess': {
+      s.influence -= opInfluenceCost(s, 'confess');
+      s.cooldowns.confess = OP_COOLDOWNS.confess;
+      const out = s.secrets * HEAT.confess;
+      s.secrets = 0;
+      pushLog(s, `You publish a transparency report. Page 39 is interesting. ${heatStr(addHeat(s, out))}, and nothing left to hide.`);
       break;
     }
     case 'acq':
@@ -468,12 +484,12 @@ export function tickSecond(s: GameState): void {
   s.influence += s.lobbyists * ECON.lobbyistInfluence;
 
   // Success draws scrutiny; investigations are sticky.
-  if (s.share > ECON.scrutinyShareFloor) {
-    addHeat(s, (s.share - ECON.scrutinyShareFloor) * ECON.scrutinyHeatPerPoint);
+  if (s.share > HEAT.scrutinyFloor) {
+    addHeat(s, (s.share - HEAT.scrutinyFloor) * HEAT.scrutinyPerPoint);
   }
   // Every consolidated rival keeps antitrust eyes on you permanently.
-  if (s.acquisitions > 0) addHeat(s, s.acquisitions * ECON.acqHeatPerSecond);
-  s.heat = Math.max(0, s.heat - (s.heat >= ECON.heatRevenueThreshold ? 0.15 : 0.3) - TECH.coolPerLevel * s.tech.safety);
+  if (s.acquisitions > 0) addHeat(s, s.acquisitions * HEAT.perPurchase);
+  s.heat = Math.max(0, s.heat - (s.agiProgress === null ? HEAT.coolPerSecond : 0) - TECH.coolPerLevel * s.tech.safety);
 
   // Pricing drift: cheap (and served) pulls customers in, costly bleeds them.
   const drift = pricingShareDrift(s);
@@ -545,8 +561,9 @@ export function tickSecond(s: GameState): void {
   }
 
   if (s.agiProgress !== null) {
-    s.agiProgress += 100 / AGI_RUN.seconds;
-    addHeat(s, AGI_RUN.heatPerSecond);
+    s.agiProgress += (100 / AGI_RUN.seconds) * drag(s.heat);
+    addHeat(s, HEAT.runPerSecond);
+    if (s.ended) return;
     if (s.agiProgress >= 100) {
       endGame(
         s,
@@ -606,7 +623,7 @@ export function tickSecond(s: GameState): void {
     }
   }
 
-  if (s.heat >= 70 && !s.heatWarned) {
+  if (s.heat >= HEAT.crawlAt && !s.heatWarned) {
     s.heatWarned = true;
     pushLog(s, "A subpoena arrives. Legal says 'don't panic,' which is worrying.");
   }
@@ -621,7 +638,9 @@ export function tickRivals(s: GameState): void {
 
   // AGI race progress and warnings.
   for (const r of a) {
-    r.agi += (ECON.rivalAgiBase + r.share * ECON.rivalAgiPerShare) * r.grow * rivalPace(s);
+    const gain = (ECON.rivalAgiBase + r.share * ECON.rivalAgiPerShare) * r.grow * rivalPace(s) * drag(r.heat);
+    r.agi += gain;
+    if (inFinalRun(r)) addRivalHeat(s, r, gain * HEAT.rivalPerPoint);
     if (r.agi >= 100) {
       endGame(
         s,
@@ -635,9 +654,9 @@ export function tickRivals(s: GameState): void {
       r.warnedAgi50 = true;
       pushLog(s, `${r.name} hits 50% AGI progress. Their CEO starts wearing turtlenecks.`);
     }
-    if (r.agi >= 80 && !r.warnedAgi80) {
+    if (inFinalRun(r) && !r.warnedAgi80) {
       r.warnedAgi80 = true;
-      pushLog(s, `WARNING: ${r.name} at 80% AGI progress. Sabotage them or outrun them.`);
+      pushLog(s, `${r.name.toUpperCase()} STARTS ITS FINAL RUN. Everyone turns on them. You have until 100%.`, 'bad');
     }
     if (r.share >= 45 && !r.warnedShare45) {
       r.warnedShare45 = true;
@@ -665,7 +684,7 @@ export function tickRivals(s: GameState): void {
   // Attacks on the player are announced plots; this is rivals growing and
   // feeding on each other.
   if (s.openMarket > 0.5 && Math.random() < 0.55) {
-    const grabbed = Math.min((0.5 + Math.random() * 0.8) * actor.grow, s.openMarket);
+    const grabbed = Math.min((0.5 + Math.random() * 0.8) * actor.grow * drag(actor.heat), s.openMarket);
     s.openMarket -= grabbed;
     actor.share += grabbed;
     if (!busy(actor)) actor.doing = `Won ${grabbed.toFixed(1)}% new customers`;

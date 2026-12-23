@@ -1,10 +1,11 @@
 /** Headless players for balance checks. Seeded, so results are repeatable. */
 import { AGI_RUN, BUILDINGS, STRUCTURAL, TIERS, TRAIN_RUNS } from '../src/lib/game/constants';
-import { acquisitionCost, canAcquire, demand, moneyUnit, techCost, effectiveCompute, netCashFlow, prCost, revenue, totalCompute, opInfluenceCost } from '../src/lib/game/helpers';
+import { acquisitionCost, agiLeader, canAcquire, demand, moneyUnit, techCost, effectiveCompute, netCashFlow, prCost, revenue, totalCompute, opInfluenceCost } from '../src/lib/game/helpers';
+import { leakSize } from '../src/lib/game/effects';
 import { newMeta } from '../src/lib/game/meta';
 import { canPick, eventById, optionPrice, type EventOption } from '../src/lib/game/events';
 import { canFeud, resolveFeud } from '../src/lib/game/world';
-import { blockCost, blockPlot, canRaise, raiseBid, strikeCost, strikeFirst, traceCost, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { blockCost, blockPlot, canRaise, blackmail, canBlackmail, raiseBid, traceCost, tracePlot, walkAway } from '../src/lib/game/rivalry';
 import { answerPrompt, buyBuilding, buyScience, buyStructural, buyTech, createGame, resolveEvent, runOp, sellCompany, startTraining, tick } from '../src/lib/game/sim';
 import type { Effect, FeudChoice, GameState, OpKey, PerkKey, TechKey } from '../src/lib/game/types';
 
@@ -28,19 +29,24 @@ export interface Policy {
   sabAt: number; bribeAt: number; heatCap: number;
   opsec: boolean; capture: boolean; cartel: boolean; papers: boolean; train: boolean;
   optimize: number; blitzFrac: number;
-  defend: 'ignore' | 'block' | 'strike';
+  defend: 'ignore' | 'block' | 'blackmail';
+  /** Come clean with this many secrets. The final run waits for heat below runHeat. */
+  confessAt: number; runHeat: number;
+  /** Smear only with this much proof. */
+  proofAt: number;
   perks: PerkKey[];
   /** Research upgrades to buy, as levels. */
   tech: Record<TechKey, number>;
-  feud: FeudChoice;
+  /** 'think': hurt the leader, collect proof on the leader, else stay out. */
+  feud: FeudChoice | 'think';
   /** Answer events by expected value, or let them time out. */
   events: 'think' | 'ignore';
 }
 
 export const BASE: Policy = {
   cps: 3, clickUntil: 120, researchers: 4, lobbyists: 5, over: 1.5, price: 50, ops: ['sab'], sabAt: 60, bribeAt: 50, heatCap: 60,
-  opsec: true, capture: true, cartel: true, papers: true, train: true, optimize: 6, blitzFrac: 0.15, defend: 'block', perks: [],
-  tech: { agents: 1, security: 1, intel: 0, safety: 1 }, feud: 'warn', events: 'think',
+  opsec: true, capture: true, cartel: true, papers: true, train: true, optimize: 6, blitzFrac: 0.15, defend: 'block', confessAt: 24, runHeat: 35, proofAt: 6, perks: [],
+  tech: { agents: 1, security: 1, intel: 0, safety: 1 }, feud: 'think', events: 'think',
 };
 
 export function play(points: number, p: Policy, sd: number, opts: { maxT?: number; sellAt?: number; tweak?: (s: GameState) => void } = {}): GameState {
@@ -58,16 +64,21 @@ export function play(points: number, p: Policy, sd: number, opts: { maxT?: numbe
 
 function act(s: GameState, p: Policy): void {
   if (s.event && p.events === 'think') answerEvent(s);
-  if (s.feud && p.feud !== 'ignore' && canFeud(s, p.feud)) resolveFeud(s, p.feud);
+  if (s.feud) {
+    const lead = s.rivals.indexOf(agiLeader(s)!);
+    const c = p.feud !== 'think' ? p.feud : s.feud.victim === lead ? 'pile' : s.feud.attacker === lead ? 'warn' : 'ignore';
+    if (c !== 'ignore' && canFeud(s, c) && (c !== 'pile' || s.heat < 80)) resolveFeud(s, c);
+  }
   if (s.ended) return;
   if (s.ticks < p.clickUntil) for (let i = 0; i < p.cps; i++) answerPrompt(s);
 
   // React like a person: not in the first two seconds of a warning.
   if (s.plot && s.plot.total - s.plot.secondsLeft >= 2 && p.defend !== 'ignore') {
-    if (p.defend === 'strike' && s.influence >= strikeCost(s) + (s.plot.known ? 0 : traceCost(s))) {
-      tracePlot(s);
-      strikeFirst(s);
-    } else {
+    if (p.defend === 'blackmail') {
+      if (!s.plot.known && s.influence >= traceCost(s) + blockCost(s, s.plot).influence) tracePlot(s);
+      if (canBlackmail(s)) blackmail(s);
+    }
+    if (s.plot) {
       const c = blockCost(s, s.plot);
       if (s.cash > c.cash * 1.5 && s.influence >= c.influence && !(s.plot.kind === 'headhunt' && s.research < 100)) blockPlot(s);
     }
@@ -80,7 +91,7 @@ function act(s: GameState, p: Policy): void {
 
   const spec = s.gen < 4 ? TRAIN_RUNS[s.gen]! : AGI_RUN;
   const busy = s.training !== null || s.agiProgress !== null;
-  if (p.train && !busy && (s.gen < 4 || ((!p.opsec || s.opsec) && s.heat < 45))) startTraining(s);
+  if (p.train && !busy && (s.gen < 4 || ((!p.opsec || s.opsec) && s.heat < p.runHeat && (s.secrets < 12 || p.confessAt === 999)))) startTraining(s);
   if (Math.round((s.computeMult - 1) * 10) < p.optimize && s.scienceCosts[0] < spec.research * 0.5) buyScience(s, 0);
   for (const [k, lvl] of Object.entries(p.tech) as [TechKey, number][]) {
     const c = techCost(s, k);
@@ -114,17 +125,22 @@ function act(s: GameState, p: Policy): void {
   if (p.capture) buyStructural(s, 'capture');
   if (p.cartel) buyStructural(s, 'cartel');
   const reserve = p.opsec && !s.opsec && s.gen >= 3 ? STRUCTURAL.opsec.influence : 0;
-  if (s.heat >= p.bribeAt) runOp(s, 'bribe');
+  const prep = s.gen === 4 && s.agiProgress === null && s.research > spec.research * 0.8;
+  if (p.confessAt < 999 && s.secrets >= (prep ? Math.min(12, p.confessAt) : p.confessAt) && s.heat < 75) runOp(s, 'confess');
+  if (s.heat >= (prep ? Math.min(p.bribeAt, p.runHeat) : p.bribeAt)) runOp(s, 'bribe');
   if (s.ended) return;
 
   const live = s.rivals.map((r, i) => ({ r, i })).filter((x) => x.r.share > 0.05);
   if (live.length === 0) return;
   const lead = live.reduce((a, b) => (b.r.agi > a.r.agi ? b : a));
   const big = live.reduce((a, b) => (b.r.share > a.r.share ? b : a));
-  if (p.ops.includes('sab') && lead.r.agi >= p.sabAt && s.heat < 82) { s.targetIdx = lead.i; runOp(s, 'sab'); }
+  if (p.ops.includes('smear') && lead.r.agi >= 55 && lead.r.receipts >= 6) { s.targetIdx = lead.i; runOp(s, 'smear'); }
+  if (p.ops.includes('sab') && lead.r.agi >= p.sabAt && s.heat + leakSize(s) * s.heatGainMult < 88) { s.targetIdx = lead.i; runOp(s, 'sab'); }
   if (big.r.share > 48) { s.targetIdx = big.i; runOp(s, 'smear'); }
+  // What a leak would bring out counts too.
+  const risk = s.heat + leakSize(s) * s.heatGainMult;
   for (const o of p.ops) {
-    if (s.ended || s.heat > p.heatCap) return;
+    if (s.ended || (risk > p.heatCap && o !== 'smear')) return;
     if (o === 'sab') continue;
     if (o === 'pr') { if (prCost(s) < s.cash * p.blitzFrac) runOp(s, 'pr'); continue; }
     if (s.influence < reserve + opInfluenceCost(s, o)) continue;
@@ -134,7 +150,8 @@ function act(s: GameState, p: Policy): void {
       const t = live.filter((x) => canAcquire(s, x.r)).sort((a, b) => acquisitionCost(s, a.r) - acquisitionCost(s, b.r))[0];
       if (!t) continue;
       s.targetIdx = t.i;
-    } else s.targetIdx = o === 'smear' ? live.reduce((a, b) => (b.r.heat > a.r.heat ? b : a)).i : lead.i;
+    } else s.targetIdx = o === 'smear' ? live.reduce((a, b) => (b.r.receipts + b.r.agi / 5 > a.r.receipts + a.r.agi / 5 ? b : a)).i : lead.i;
+    if (o === 'smear' && (s.rivals[s.targetIdx].receipts < p.proofAt || (risk > p.heatCap && !s.rivals[s.targetIdx].receipts))) continue;
     runOp(s, o);
   }
 }
@@ -178,9 +195,10 @@ function randomPolicy(slots: number, ops: OpKey[][], fixed: Partial<Policy>): Po
     cps: 3, clickUntil: pick([60, 120, 180]), researchers: pick([0, 2, 5, 8, 12, 16]), lobbyists: pick([2, 4, 6, 10]), over: pick([1, 1.2, 1.5, 2, 3]),
     price: pick([0, 25, 50, 75, 100]), ops: pick(ops), sabAt: pick([15, 40, 60, 75]), bribeAt: pick([35, 50, 65, 80]), heatCap: pick([40, 60, 75]),
     opsec: pick([true, false]), capture: pick([true, false]), cartel: pick([true, false]), papers: pick([true, false]), train: true,
-    optimize: pick([0, 3, 6, 9]), blitzFrac: pick([0.1, 0.3, 0.6]), defend: pick(['ignore', 'block', 'block', 'strike']), perks,
+    optimize: pick([0, 3, 6, 9]), blitzFrac: pick([0.1, 0.3, 0.6]), defend: pick(['ignore', 'block', 'blackmail', 'blackmail']), perks,
     tech: { agents: pick([0, 1, 2, 3]), security: pick([0, 1, 2, 3]), intel: pick([0, 0, 1, 2]), safety: pick([0, 1, 2, 3]) },
-    feud: pick(['ignore', 'pile', 'report', 'warn']), events: 'think', ...fixed,
+    feud: pick(['ignore', 'pile', 'report', 'warn', 'think', 'think']), events: 'think',
+    confessAt: pick([12, 24, 40, 999]), runHeat: pick([20, 35, 50]), proofAt: pick([0, 6, 12]), ...fixed,
   };
 }
 
@@ -206,7 +224,7 @@ export function tune(tier: number, ops: OpKey[][], fixed: Partial<Policy> = {}, 
 /** Rough worth of an effect, in seconds of revenue. */
 function worth(s: GameState, e: Effect | undefined): number {
   if (!e) return 0;
-  const heat = e.heat ?? 0;
+  const heat = (e.heat ?? 0) + (e.secrets ?? 0) * 0.5 + Math.min(e.exposed ?? 0, s.secrets);
   return (e.cash ?? 0) + ((e.cashPct ?? 0) / 100) * (s.cash / moneyUnit(s)) + (e.research ?? 0) * 60 + (e.inf ?? 0) * 0.5 - heat * (s.heat > 55 && heat > 0 ? 2 : 0.6)
     + (e.share ?? 0) * 8 + (e.researchers ?? 0) * 4 - (e.shortage ?? 0) * 0.4 - (e.drain ?? 0) * 0.35 + (e.leaderHeat ?? 0) * 0.25;
 }

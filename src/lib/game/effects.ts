@@ -1,4 +1,5 @@
 import { RIVAL_RAID } from './constants';
+import { HEAT } from './heat';
 import { aliveRivals, settlementPreview } from './helpers';
 import type { GameState, LogTone, OutcomeKind, Rival } from './types';
 
@@ -51,11 +52,33 @@ export function stealShare(s: GameState, amount: number, from: { share: number }
   return got;
 }
 
+/** The player did something dirty. Returns the heat that showed at once. */
+export function commit(s: GameState, a: { heat: number; secrets?: number }): number {
+  s.secrets += a.secrets ?? 0;
+  return addHeat(s, a.heat);
+}
+
+/** What one leak would bring out right now, before the heat-gain multiplier. */
+export const leakSize = (s: GameState): number => Math.min(s.secrets, HEAT.storyMax);
+
+/** Somebody tells. Secrets become heat. Returns the heat gained. */
+export function exposeSecrets(s: GameState, max: number = HEAT.storyMax): number {
+  const out = Math.min(s.secrets, max);
+  s.secrets -= out;
+  return addHeat(s, out);
+}
+
+/** What a smear does to this rival: a rumor, plus everything you can prove. */
+export const storySize = (r: Rival): number => HEAT.rumor + Math.min(r.receipts, HEAT.storyMax);
+
+/** The final run counts for rivals too: nothing cools and everyone turns on them. */
+export const inFinalRun = (r: Rival): boolean => r.agi >= HEAT.finalRunAt;
+
 /** Regulators watch rivals too. At 100 they are raided. */
 export function addRivalHeat(s: GameState, r: Rival, amount: number): void {
   if (r.share <= 0.05) return;
   r.heat = Math.max(0, r.heat + amount);
-  if (r.heat < 100) return;
+  if (r.heat < HEAT.raidAt) return;
   const lost = r.share * RIVAL_RAID.shareLost;
   r.share -= lost;
   s.openMarket += lost;

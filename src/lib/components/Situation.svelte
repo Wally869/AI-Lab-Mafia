@@ -60,7 +60,7 @@
         <div class="sit-actions">
           {#each d.choices as c (c.key)}
             <button class="act {c.look ?? ''}" disabled={!c.enabled} onclick={() => g.decide(d.id, c.key)}>
-              <b>{c.label}{#if c.price?.cash}<em>${fmt(c.price.cash)}</em>{:else if c.price?.inf}<em>{c.price.inf} inf</em>{/if}</b>
+              <b>{c.label}{#if c.price?.cash}<em>${fmt(c.price.cash)}</em>{:else if c.price?.inf}<em>{c.price.inf} inf</em>{:else if c.price?.proof}<em>{c.price.proof} proof</em>{/if}</b>
               {@render results(c)}
             </button>
           {/each}
