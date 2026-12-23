@@ -11,7 +11,7 @@
 </script>
 
 <div class="perks">
-  <h4>Perks for the next run <span>{used} of {slots} slots</span></h4>
+  <h4>Perks for your next run <span>{used} of {slots} slots used</span></h4>
   {#if slots === 0}
     <p class="note">Reach {first?.min} points to unlock your first perk slot. Each tier adds one.</p>
   {:else}

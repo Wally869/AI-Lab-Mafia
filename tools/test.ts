@@ -232,7 +232,26 @@ test('nemesis: set by a loss, angry next run, cleared by a real win', () => {
   settleRun(m, r);
   settleRun(m, r);
   assert.equal(m.nemesis, null);
-  assert.equal(m.points, before + settlementPreview(r, 'agi') + REVENGE_POINTS);
+  assert.equal(m.points, before + settlementPreview(r, 'agi'));
+  assert.deepEqual(m.record.byTier[0], [1, 3]);
+});
+
+test('buying the nemesis pays revenge once, even when the run is lost', () => {
+  const m = Object.assign(newMeta(), { nemesis: 'OpenMind' });
+  const s = Object.assign(createGame(m), { cash: 1e6, influence: 1000, share: 30, gen: 2 });
+  const plain = settlementPreview(s, 'sale');
+  assert.equal(settlementPreview(s, 'agi'), plain + 100 + REVENGE_POINTS);
+  s.takeover = { target: 0, paid: 1, secondsLeft: 1, rounds: 2, bidder: null, counterAt: null };
+  s.rivals[0].share = 1;
+  tickTakeover(s);
+  assert.ok(s.avenged);
+  endGame(s, 'loss', 'x', 'DeepFathom');
+  const due = settlementPreview(s, 'loss');
+  assert.ok(due >= REVENGE_POINTS);
+  settleRun(m, s);
+  assert.equal(m.points, due);
+  assert.equal(m.record.revenges, 1);
+  assert.equal(m.nemesis, 'DeepFathom');
 });
 
 test('profiles from v0.6 load; perks respect slots', () => {
