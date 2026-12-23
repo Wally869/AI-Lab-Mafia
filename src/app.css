@@ -202,16 +202,20 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .market i { transition: width 0.6s; }
 
 .newsbar { flex: none; display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 7px 0 7px 7px; border-radius: 8px; background: var(--s1); overflow: hidden; white-space: nowrap; }
-.stage { flex: none; padding: 3px 9px; border-radius: 5px; font-size: 11px; background: var(--s3); }
-.stage-1 .stage { background: var(--blue); color: #06121a; }
-.stage-2 .stage { background: var(--amber); color: #171003; }
-.stage-3 .stage { background: var(--red); color: #160403; animation: pulse 1.6s infinite; }
+.channel { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 5px; font-size: 12px; background: var(--ink); color: var(--bg); }
+.channel small { font-weight: 400; font-size: 11px; }
+.race-label b { margin-left: 6px; }
+.world-0 { color: var(--mut); }
+.world-1 { color: var(--blue); }
+.world-2 { color: var(--amber); }
+.world-3 { color: var(--red); animation: pulse 1.6s infinite; }
+.race-track u { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--mut2); }
 @keyframes pulse { 50% { opacity: 0.6; } }
 .headline { overflow: hidden; text-overflow: ellipsis; }
 .tape { flex: 1; min-width: 0; overflow: hidden; }
 .strip { position: relative; display: inline-flex; min-height: 1.5em; vertical-align: top; will-change: transform; }
 .item { flex: none; }
-.item::after { content: '+++'; margin: 0 18px; color: var(--mut2); }
+.item::after { content: '|'; margin: 0 44px; color: var(--mut2); }
 .item.filler { color: var(--mut); }
 .newsbar .bad, .log .bad { color: var(--red); }
 .newsbar .world, .log .world { color: var(--amber); }

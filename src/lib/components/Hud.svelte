@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { GameController } from '../controller.svelte';
-  import { ECON, MONOPOLY_SHARE } from '../game/constants';
+  import { ECON, MONOPOLY_SHARE, STAGES } from '../game/constants';
   import { aliveRivals, influenceRate, netCashFlow, playerAgi, researchRate } from '../game/helpers';
   import { fmt, fmtCashRate } from '../ui.svelte';
   import PromptButton from './PromptButton.svelte';
@@ -29,8 +29,9 @@
     <div class="stat"><span>Heat</span><b class="num {heatClass}">{Math.round(s.heat)}</b><small class={heatClass || 'quiet'}>{heatNote}</small></div>
   </div>
   <div class="race" aria-label="AGI race">
-    <div class="race-label"><span>AGI race</span><small>{leader.you ? 'You lead' : `${leader.name} leads`} at {Math.floor(leader.agi)}%</small></div>
+    <div class="race-label"><span>AGI <b class="world-{s.stage}" title="The world gets worse as the leading lab nears AGI. Events come faster.">World: {STAGES[s.stage].name}</b></span><small>{leader.you ? 'You lead' : `${leader.name} leads`}, {Math.floor(leader.agi)}%</small></div>
     <div class="race-track">
+      {#each STAGES.slice(1) as st (st.name)}<u style:left="{st.agi}%" title="{st.name} starts at {st.agi}%"></u>{/each}
       {#each labs as l (l.name)}
         <i class:you={l.you} style:left="{Math.min(100, l.agi)}%" style:background={l.color} title="{l.name}: {Math.floor(l.agi)}%"></i>
       {/each}

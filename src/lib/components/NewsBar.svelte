@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { GameController } from '../controller.svelte';
-  import { STAGES } from '../game/constants';
   import type { LogTone } from '../game/types';
-  import { HEADLINES } from '../headlines';
+  import { CHANNEL, HEADLINES } from '../headlines';
   import { ui } from '../ui.svelte';
 
   /**
@@ -13,9 +12,8 @@
   let { g }: { g: GameController } = $props();
 
   interface Item { key: number; text: string; tone?: LogTone; news: boolean }
-  const SPEED = 75;
-  /** Pixels per second while fresh news is still off screen. */
-  const RUSH = 220;
+  /** Pixels per second. */
+  const SPEED = 56;
 
   const s = $derived(g.state);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -75,7 +73,7 @@
       const edge = view.clientWidth;
       if (x + strip.scrollWidth < edge + 60) tape.push(filler());
       if (hover) return;
-      x -= (tape.slice(firstHidden()).some((i) => i.news) ? RUSH : SPEED) * dt;
+      x -= SPEED * dt;
       const first = strip.firstElementChild as HTMLElement | null;
       if (first && x + first.offsetWidth < 0) {
         x += first.offsetWidth;
@@ -86,8 +84,8 @@
   });
 </script>
 
-<button class="newsbar stage-{s.stage}" onclick={() => (ui.sheet = 'log')} onpointerenter={(e) => (hover = e.pointerType === 'mouse')} onpointerleave={() => (hover = false)} aria-label="Open the news">
-  <b class="stage">{STAGES[s.stage].name}</b>
+<button class="newsbar" onclick={() => (ui.sheet = 'log')} onpointerenter={(e) => (hover = e.pointerType === 'mouse')} onpointerleave={() => (hover = false)} aria-label="Open the news">
+  <b class="channel">Rotberg{#if CHANNEL[s.stage]}<small>{CHANNEL[s.stage]}</small>{/if}</b>
   {#if still}
     <span class="headline {s.log[0]?.tone ?? ''}">{s.log[0]?.text}</span>
   {:else}

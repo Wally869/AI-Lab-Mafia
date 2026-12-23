@@ -60,8 +60,9 @@ Design system in `src/app.css`, one breakpoint at 900px.
 
 Mafia puts the opponents first, from top to bottom: status, news, rivals, situation, your lab.
 
-- **News tape:** scrolls game news, with jokes (`headlines.ts`) in between. New items jump the
-  queue. Hover stops it. Low effects or reduced motion shows a still line.
+- **News tape:** the Rotberg channel scrolls game news, with jokes (`headlines.ts`) in between. New items go
+  first. Hover stops it. Low effects or reduced motion shows a still line.
+- **AGI bar:** marks where each singularity stage starts and names the current one.
 - **Situation row:** the only place that asks for a decision. Attacks, events, rival feuds and
   counter-bids appear there, two at most (`hasRoom()`). Each button shows price, odds and result.
 - **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
