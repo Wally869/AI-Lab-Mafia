@@ -297,7 +297,9 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .odds em { color: var(--ink); font-weight: 700; }
 .act:disabled { background: var(--s2); color: var(--mut2); }
 .act:disabled small, .act:disabled .odds > * { color: var(--mut2); }
-.sit-clock { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ink); transition: width 1s linear; }
+/* Slides towards the next second, so it is empty at the moment the time runs out. */
+.sit-clock { position: absolute; left: 0; bottom: 0; width: var(--to); height: 3px; background: var(--ink); transition: width 1s linear; }
+@starting-style { .sit-clock { width: var(--from); } }
 
 .tile { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: var(--tile-pad, 4px) 12px; border-radius: 8px; background: var(--s2); overflow: hidden; }
 .tile-line { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; min-width: 0; line-height: 1.3; }
