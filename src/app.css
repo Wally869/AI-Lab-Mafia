@@ -497,9 +497,7 @@ body[data-juice="low"] * { animation: none !important; transition: none !importa
   .stats dt { font-size: 10px; }
 }
 @media (min-width: 900px) {
-  .sheet:has(> .profile) { width: min(640px, 94%); }
-  .profile { min-height: 462px; }
-  .profile .perk-grid { gap: 8px; grid-auto-rows: 1fr; }
-  .profile .perk { padding: 14px; gap: 4px; justify-content: center; }
-  .profile > .btn.full { margin-top: auto; }
+  /* As tall as the open tab. The top edge is fixed, so the tabs stay under the mouse. */
+  .sheet:has(> .profile) { width: min(640px, 94%); margin-top: max(16px, calc(50vh - 280px)); max-height: calc(100% - 32px); padding-bottom: 16px; }
+  .profile .perk { padding: 8px 12px; gap: 3px; }
 }

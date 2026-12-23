@@ -15,7 +15,7 @@ export const TIERS: Tier[] = [
 export const PERKS: { key: PerkKey; name: string; blurb: string }[] = [
   { key: 'fixer',     name: 'Fixer',              blurb: 'Dirty ops cost 30% less influence' },
   { key: 'insider',   name: 'Insider',            blurb: 'Always see who is attacking, +4s warning' },
-  { key: 'raider',    name: 'Corporate raider',   blurb: 'Takeovers −30% price, one counter-bid at most' },
+  { key: 'raider',    name: 'Corporate raider',   blurb: 'Takeovers −30%, one counter-bid at most' },
   { key: 'regulator', name: "Regulator's friend", blurb: 'Heat gain −25%' },
   { key: 'angel',     name: 'Family money',       blurb: 'Start with an extra $2,500' },
   { key: 'autopilot', name: 'Autopilot',          blurb: 'Answers 3 prompts per second for you' },
