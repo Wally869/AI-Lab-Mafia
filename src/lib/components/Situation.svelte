@@ -117,6 +117,7 @@
     {:else if kind === 'event' && event && s.event}
       <article class="situation fresh amber" data-id={id}>
         <h2>{event.title}<span class="num">{s.event.secondsLeft}s</span></h2>
+        <p>If you do not answer: <b>{event.options[event.options.length - 1].label}</b>.</p>
         <div class="sit-actions">
           {#each event.options as o, i (i)}
             {@const price = optionPrice(s, o)}

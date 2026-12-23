@@ -259,10 +259,11 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .situation.idle h2 { justify-content: center; }
 .situation h2 { display: flex; justify-content: space-between; gap: 10px; font: 700 15px/1.3 var(--mono); }
 .situation p { color: var(--mut); font-size: 12px; margin-top: 3px; }
+.situation p b { color: var(--ink); }
 .situation p .bad { color: var(--red); }
 .who { display: inline-flex; align-items: center; gap: 4px; color: var(--c); font-weight: 700; vertical-align: bottom; }
 .sit-actions { display: flex; gap: 6px; margin-top: 7px; }
-.act { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: 5px 10px; border-radius: 8px; background: var(--s0); font-size: 12px; }
+.act { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 5px 12px; border-radius: 8px; background: var(--s0); font-size: 12px; }
 .act small { color: var(--mut); line-height: 1.35; }
 .act.good { background: var(--green); color: #08110c; }
 .act.hit { background: var(--red); color: #160403; }
@@ -274,8 +275,8 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .act:disabled small, .act:disabled .odds > * { color: var(--mut2); }
 .sit-clock { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ink); transition: width 1s linear; }
 
-.tile { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: var(--tile-pad, 5px) 10px; border-radius: 8px; background: var(--s2); overflow: hidden; }
-.tile-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.4; }
+.tile { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: var(--tile-pad, 4px) 12px; border-radius: 8px; background: var(--s2); overflow: hidden; }
+.tile-line { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; min-width: 0; line-height: 1.3; }
 .tile b { min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile b i { font-style: normal; font-weight: 400; color: var(--mut); }
 .tile em { flex: none; font-style: normal; font-weight: 700; font-size: 12px; color: var(--green); white-space: nowrap; }
@@ -288,10 +289,10 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .tile-cd { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--mut2); transition: width 1s linear; }
 
 .moves { flex: none; display: grid; grid-template-columns: 124px repeat(5, minmax(0, 1fr)); gap: 6px; margin: 6px 16px 0; padding: 5px; border-radius: var(--rad); background: color-mix(in oklab, var(--c), var(--bg) 82%); }
-.moves .tile { padding-inline: 7px; }
+.moves .tile { padding-inline: 9px; }
 .moves .tile-line { gap: 5px; }
 .aim { align-self: center; padding-left: 7px; font-size: 12px; line-height: 1.2; }
-.aim h3 { margin-bottom: 3px; font-size: 12px; line-height: 1.2; }
+.aim h3 { margin-bottom: 7px; font-size: 12px; line-height: 1.2; }
 .aim span { display: flex; align-items: center; gap: 6px; color: var(--c); white-space: nowrap; }
 
 .lab { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 8px; padding: 8px 16px 12px; }
@@ -378,7 +379,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 @media (min-width: 900px) {
   .app .on-narrow { display: none; }
   .situations.two { grid-template-columns: 1fr 1fr; }
-  .situations { min-height: 146px; }
+  .situations { min-height: 152px; }
   .lab { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* Narrow tiles wrap instead of cutting words. */
@@ -397,7 +398,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   .newsbar { margin-bottom: 6px; padding-block: 3px; }
   .rival { padding-block: 5px; gap: 2px; }
   .rival-clue { display: none; }
-  .situations { min-height: 131px; padding-top: 6px; }
+  .situations { min-height: 137px; padding-top: 6px; }
   .situation { padding-block: 5px 8px; }
   .sit-actions { margin-top: 4px; }
   .act { padding-block: 3px; }
@@ -410,10 +411,10 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 }
 @media (min-width: 900px) and (min-height: 860px) {
   .column { padding: 14px 16px; gap: 14px; }
-  .tile { --tile-pad: 14px; }
+  .tile { --tile-pad: 7px; }
   .tiles { gap: 10px; }
   .control { min-height: 66px; }
-  .situations { min-height: 150px; }
+  .situations { min-height: 152px; }
 }
 @media (min-width: 1400px) { .app { max-width: 1560px; } }
 
