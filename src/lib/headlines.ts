@@ -1,4 +1,7 @@
 /** Filler for the news tape, by singularity stage. Never carries anything the player must know. */
+/** Who runs the Rotberg news channel, by singularity stage. */
+export const CHANNEL = ['', 'now with AI', 'by AI', 'for AI'];
+
 export const HEADLINES: string[][] = [
   [
     'Startup adds AI to toaster, raises $40M',
