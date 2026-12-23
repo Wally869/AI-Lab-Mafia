@@ -85,7 +85,7 @@
 </script>
 
 <button class="newsbar" onclick={() => (ui.sheet = 'log')} onpointerenter={(e) => (hover = e.pointerType === 'mouse')} onpointerleave={() => (hover = false)} aria-label="Open the news">
-  <b class="channel">Rotberg{#if CHANNEL[s.stage]}<small>{CHANNEL[s.stage]}</small>{/if}</b>
+  <b class="channel">Rotberg News{#if CHANNEL[s.stage]}<small>{CHANNEL[s.stage]}</small>{/if}</b>
   {#if still}
     <span class="headline {s.log[0]?.tone ?? ''}">{s.log[0]?.text}</span>
   {:else}

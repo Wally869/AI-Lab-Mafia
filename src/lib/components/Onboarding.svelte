@@ -24,7 +24,7 @@
     <p class="lead">Ten minutes, four rival labs, no rules. Reach AGI before they do.</p>
 
     <ul>
-      <li><b>Run the lab.</b> Compute serves customers for cash, or does research. Research trains better models. Gen 4 opens the AGI run.</li>
+      <li><b>Run the lab.</b> Business makes cash, Research trains better models, Influence pays for dirty work. Gen 4 opens the AGI run.</li>
       <li><b>Pick a rival and hurt them.</b> Poach, smear, spy, sabotage, or buy them out. Dirty work raises heat. At 100 you are raided, and so are they.</li>
       <li><b>Watch the middle of the screen.</b> Attacks, events and rival fights show up there, with the price and the odds. Ignore an attack and the next one is stronger.</li>
       <li><b>Win.</b> Reach AGI, take 60% of the market, or own every rival. You can also sell and bank points. Expect to lose the first time.</li>

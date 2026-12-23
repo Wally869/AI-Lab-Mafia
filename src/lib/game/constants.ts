@@ -110,7 +110,7 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'rack',    name: 'GPU rack',        blurb: '+1 PFLOP · $0.4/s opex',                      baseCost: 60,    growth: 1.16, effect: 'ground',     amount: 1 },
   { id: 'dc',      name: 'Datacenter',      blurb: '+8 PFLOPs · $3.2/s opex',                     baseCost: 900,   growth: 1.16, effect: 'ground',     amount: 8 },
   { id: 'mega',    name: 'Megacluster',     blurb: '+50 PFLOPs · $20/s opex',                     baseCost: 12000, growth: 1.16, effect: 'ground',     amount: 50 },
-  { id: 'orbital', name: 'Orbital GPU farm', blurb: '+300 PFLOPs · $24/s opex · 15% launch failure', baseCost: 90000, growth: 1.3,  effect: 'orbital',    amount: 300, minGen: 3, failChance: 0.15 },
+  { id: 'orbital', name: 'Orbital farm', blurb: '+300 PFLOPs · $24/s opex · 15% launch failure', baseCost: 90000, growth: 1.3,  effect: 'orbital',    amount: 300, minGen: 3, failChance: 0.15 },
   { id: 'rsr',     name: 'Researcher',      blurb: '+1 research/s · $1.5/s salary',               baseCost: 300,   growth: 1.22, effect: 'researcher', amount: 1 },
   { id: 'lob',     name: 'Lobbyist',        blurb: '+0.4 influence/s · $2/s salary',              baseCost: 500,   growth: 1.22, effect: 'lobbyist',   amount: 1 },
 ];

@@ -58,7 +58,8 @@ src/App.svelte         Hash router
 
 Design system in `src/app.css`, one breakpoint at 900px.
 
-Mafia puts the opponents first, from top to bottom: status, news, rivals, situation, your lab.
+Mafia puts the opponents first, from top to bottom: AGI and market, news, rivals
+with your moves under them, situation, your lab.
 
 - **News tape:** the Rotberg channel scrolls game news, with jokes (`headlines.ts`) in between. New items go
   first. Hover stops it. Low effects or reduced motion shows a still line.
@@ -68,7 +69,10 @@ Mafia puts the opponents first, from top to bottom: status, news, rivals, situat
 - **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
   Each card always shows mood, current action, share, AGI, heat, favorite and caught attacks.
 - Any open popup pauses the clock.
-- **Phone:** a Rivals tab and a Lab tab. The situation row is visible in both.
+- **Lab:** three columns, Business, Research and Influence. Each holds everything that makes or
+  spends that resource: amount, main control, tiles. Tiles stay in place; locked ones say when
+  they open. Nothing scrolls on a laptop screen.
+- **Phone:** four tabs, Rivals and one per column. The situation row is visible in both.
 
 Scaling Laws shows a panel only when it starts to matter.
 

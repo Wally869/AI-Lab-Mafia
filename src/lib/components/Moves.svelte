@@ -6,19 +6,24 @@
   import { fmt } from '../ui.svelte';
   import OpButton from './OpButton.svelte';
   import RivalIcon from './RivalIcon.svelte';
+  import Tile from './Tile.svelte';
 
+  /** What you can do to the selected rival. Sits right under the rival cards. */
   let { g }: { g: GameController } = $props();
 
   const target = $derived(currentTarget(g.state));
   const bid = $derived(g.state.takeover);
 </script>
 
-<section class="panel moves" aria-label="Moves against a rival">
-  <h3 style:color={target?.color}>{#if target}<span class="against"><RivalIcon name={target.name} size={18} />Against {target.name}</span>{:else}Nobody left{/if}</h3>
-  {#if bid && bid.bidder === null}
-    <button class="link" onclick={g.walkAway}>Drop your ${fmt(bid.paid)} bid ({TAKEOVER.refund * 100}% back)</button>
-  {/if}
-  {#if target}
-    <div class="ops">{#each RIVAL_OPS as op (op.key)}<OpButton {g} {op} {target} />{/each}</div>
-  {/if}
-</section>
+{#if target}
+  <section class="moves" style:--c={target.color} aria-label="Moves against {target.name}">
+    <span class="aim"><RivalIcon name={target.name} size={20} /><b>{target.name}</b></span>
+    {#each RIVAL_OPS as op (op.key)}
+      {#if op.key === 'acq' && bid && bid.bidder === null}
+        <Tile name="Drop your bid" cost="" sub="${fmt(bid.paid * TAKEOVER.refund)} back" onclick={g.walkAway} />
+      {:else}
+        <OpButton {g} {op} {target} />
+      {/if}
+    {/each}
+  </section>
+{/if}

@@ -11,7 +11,7 @@
   import Rivals from './components/Rivals.svelte';
   import SheetHost from './components/SheetHost.svelte';
   import Situation from './components/Situation.svelte';
-  import { ui } from './ui.svelte';
+  import { TABS, ui } from './ui.svelte';
 
   const g = new GameController();
 
@@ -42,11 +42,11 @@
   <Hud {g} />
   <NewsBar {g} />
   <Rivals {g} />
+  <Moves {g} />
   <Situation {g} />
-  <div class="lab"><Moves {g} /><Lab {g} /></div>
+  <Lab {g} />
   <nav class="bottom on-narrow">
-    <button class="tab" aria-pressed={ui.tab === 'rivals'} onclick={() => (ui.tab = 'rivals')}>Rivals</button>
-    <button class="tab" aria-pressed={ui.tab === 'lab'} onclick={() => (ui.tab = 'lab')}>Lab</button>
+    {#each TABS as t (t)}<button class="tab" aria-pressed={ui.tab === t} onclick={() => (ui.tab = t)}>{t}</button>{/each}
   </nav>
 
   <SheetHost {g} />
