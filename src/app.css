@@ -297,17 +297,19 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 
 .lab { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 8px; padding: 8px 16px 12px; }
 .column { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
-.column header { display: flex; align-items: center; gap: 14px; }
-.column header > div span { display: block; font-size: 12px; font-weight: 700; line-height: 1.2; }
-.column header > div b { display: block; font-size: 20px; line-height: 1.2; }
-.column header p { flex: 1; min-width: 0; font-size: 12px; line-height: 1.35; }
-.column header p b { display: block; }
-.column header p small { display: block; color: var(--mut2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Two rows on shared baselines: title with rate, amount with detail. The last item spans both. */
+.column header { display: grid; grid-template: 18px 28px / auto minmax(0, 1fr) auto; column-gap: 14px; align-items: baseline; }
+.column header > :first-child, .column header p { display: contents; }
+.column header > :first-child span { grid-area: 1 / 1; font-size: 12px; font-weight: 700; line-height: 1.3; }
+.column header > :first-child b { grid-area: 2 / 1; font-size: 20px; line-height: 1.2; }
+.column header p b { grid-area: 1 / 2; font-size: 12px; line-height: 1.3; }
+.column header p small { grid-area: 2 / 2; color: var(--mut2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.column header > :last-child { grid-area: 1 / 3 / 3 / 4; align-self: center; }
 .t-business header b { color: var(--green); }
 .t-research header b { color: var(--blue); }
 .column header b.bad { color: var(--red); }
 .badge { padding: 4px 10px; border-radius: 6px; background: var(--s3); font-weight: 700; font-size: 12px; }
-.control { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; }
+.control { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 60px; }
 .control small { color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .control small.bad { color: var(--red); }
 .control small.warn { color: var(--amber); }
@@ -317,10 +319,9 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .control .slide input { height: 22px; }
 .control .slide small { grid-column: 1 / -1; }
 .run { display: flex; justify-content: space-between; font-size: 12px; }
-.heat-now { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 8px; background: color-mix(in oklab, var(--amber), var(--s1) 82%); color: var(--amber); }
-.heat-now span { font-size: 12px; font-weight: 700; }
-.column header .heat-now span { display: inline; }
-.column header .heat-now b { color: inherit; display: inline; font-size: 22px; }
+.heat-now { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px; border-radius: 8px; background: color-mix(in oklab, var(--amber), var(--s1) 82%); color: var(--amber); }
+/* One font, one size, one line height: the word and the number share a baseline. */
+.column header .heat-now :is(span, b) { display: block; font: 700 17px/1 var(--disp); color: inherit; }
 .heat-now.high { background: var(--red); color: #160403; }
 .heatbar { --h: var(--amber); }
 .heatbar.high { --h: var(--red); }
@@ -331,7 +332,8 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .control .heat-limits small { position: absolute; overflow: visible; }
 .heat-limits b { color: var(--ink); }
 .control .heat-limits .hit, .heat-limits .hit b { color: var(--h); }
-.heat-row { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 8px; font-size: 12px; color: var(--amber); font-weight: 700; }
+.heat-row { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 8px; color: var(--amber); }
+.heat-row :is(span, b) { font: 700 12px/1 var(--disp); }
 .heat-row .heatbar { flex: 1; }
 .heat-row .heat-track { height: 10px; }
 .train { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; padding: 7px 10px; border-radius: 8px; background: var(--s2); }
@@ -412,11 +414,11 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   .sit-actions { margin-top: 4px; }
   .act { padding-block: 3px; }
   .lab { padding-block: 6px; }
-  .column { padding: 6px 10px; gap: 5px; }
-  .control { min-height: 48px; }
+  .column { padding: 5px 10px; gap: 4px; }
+  .control { min-height: 56px; }
   .control .slide input { height: 18px; }
   .tile { --tile-pad: 2px; }
-  .tiles { gap: 4px; }
+  .tiles { gap: 3px; }
 }
 @media (min-width: 900px) and (min-height: 860px) {
   .column { padding: 14px 16px; gap: 14px; }
