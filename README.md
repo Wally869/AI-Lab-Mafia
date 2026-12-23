@@ -106,7 +106,7 @@ swap it for a seeded RNG carried on `GameState` if you need replay/verification.
 - **Research upgrades:** agents, red team, intelligence and interpretability compete with training
 - Starting shares and rival growth are shuffled each run
 - **Founder profile** (`meta.ts`): points, record, perks and a nemesis (the rival that beat you
-  last comes back angry; a real win pays revenge points)
+  last comes back angry; a real win, or buying them out, pays revenge points)
 - **Prestige buys options, not an easier fight:** tiers give perk slots and a small head start,
   against faster rivals. Settings can reset the profile
 - Endings: AGI run (+100), 60% share or absorbing everyone (+50), sale (full value),

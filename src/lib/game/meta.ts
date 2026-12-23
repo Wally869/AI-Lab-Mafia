@@ -1,6 +1,6 @@
 /** Founder profile: what carries over between runs. Pure, like the sim. */
 import { PERKS, REVENGE_POINTS, RIVAL_DEFS, TIERS } from './constants';
-import { tierIndex } from './helpers';
+import { getsRevenge, tierIndex } from './helpers';
 import type { FounderMeta, GameState, PerkKey } from './types';
 
 export function newMeta(): FounderMeta {
@@ -10,7 +10,7 @@ export function newMeta(): FounderMeta {
     labName: '',
     perks: [],
     nemesis: null,
-    record: { agi: 0, consolidation: 0, sale: 0, loss: 0, bestWin: null, revenges: 0 },
+    record: { agi: 0, consolidation: 0, sale: 0, loss: 0, bestWin: null, revenges: 0, byTier: TIERS.map(() => [0, 0]) },
   };
 }
 
@@ -47,14 +47,18 @@ export function settleRun(meta: FounderMeta, s: GameState): void {
   const realWin = o.kind === 'agi' || o.kind === 'consolidation';
   if (realWin) {
     meta.record.bestWin = Math.min(meta.record.bestWin ?? Infinity, s.ticks);
-    if (meta.nemesis) {
-      o.gained += REVENGE_POINTS;
-      o.text += ` Revenge on ${meta.nemesis}: +${REVENGE_POINTS} points.`;
-      meta.record.revenges += 1;
-      meta.nemesis = null;
-    }
-  } else if (o.byRival) {
-    meta.nemesis = o.byRival;
+  }
+  // The points are already in `gained`: settlementPreview counts them.
+  if (getsRevenge(s, o.kind)) {
+    o.text += ` Revenge on ${meta.nemesis}: +${REVENGE_POINTS} points.`;
+    meta.record.revenges += 1;
+    meta.nemesis = null;
+  }
+  if (o.byRival) meta.nemesis = o.byRival;
+  const tier = meta.record.byTier[TIERS.findIndex((t) => t.name === s.tierName)];
+  if (tier) {
+    tier[0] += realWin ? 1 : 0;
+    tier[1] += 1;
   }
   meta.record[o.kind] += 1;
   meta.points += o.gained;

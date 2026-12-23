@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { REVENGE_POINTS } from '../game/constants';
   import type { GameController } from '../controller.svelte';
   import { currentTarget } from '../game/helpers';
   import { mood } from '../game/rivalry';
@@ -47,7 +48,7 @@
           <span class="bar heat"><small>Heat</small><i><u style:width="{r.heat}%"></u></i><b class="num">{Math.round(r.heat)}</b></span>
         </span>
         <span class="rival-clue">
-          {#if r.nemesis}<strong>Your nemesis.</strong>{/if}
+          {#if r.nemesis}<strong title="Win, or buy them out, for +{REVENGE_POINTS} founder points">Your nemesis.</strong>{/if}
           Favorite: {PLOT_NAMES[r.signature].toLowerCase()}.{#if r.caught.length}{' '}Caught: {caught(r)}.{/if}
         </span>
       {/if}

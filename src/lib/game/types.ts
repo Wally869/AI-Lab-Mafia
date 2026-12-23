@@ -196,6 +196,8 @@ export interface GameState {
   smearUses: number;
   /** Rivals absorbed this run; drives the antitrust premium and passive heat. */
   acquisitions: number;
+  /** Set once the player has bought their nemesis. */
+  avenged?: boolean;
 
   // Timers & counters (in whole seconds / ticks)
   shortageT: number;
@@ -266,6 +268,8 @@ export interface FounderRecord {
   /** Fastest AGI or consolidation win, in seconds. */
   bestWin: number | null;
   revenges: number;
+  /** Per tier: [AGI or monopoly wins, finished runs]. */
+  byTier: [number, number][];
 }
 
 export interface Tier {

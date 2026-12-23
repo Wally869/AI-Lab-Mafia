@@ -1,4 +1,4 @@
-import { AGI_RUN, ECON, GENS, OP_INFLUENCE_COSTS, PERK, PLAYER_START_SHARE, TECH_COSTS, TIERS, TRAIN_RUNS } from './constants';
+import { AGI_RUN, ECON, GENS, OP_INFLUENCE_COSTS, PERK, PLAYER_START_SHARE, TECH_COSTS, TIERS, TRAIN_RUNS, REVENGE_POINTS } from './constants';
 import type { GameState, OpKey, OutcomeKind, PerkKey, Rival, TechKey } from './types';
 
 export function tierIndex(points: number): number {
@@ -142,25 +142,31 @@ export function valueParts(s: GameState): { label: string; points: number }[] {
     { label: 'Model generations', points: (s.gen - s.startGen) * 15 },
     { label: 'Cash in the bank', points: Math.min(Math.max(0, s.cash - s.startCash) / 4000, 50) },
     { label: 'AGI run', points: (s.agiProgress ?? 0) * 0.3 },
-  ];
+  ].map((p) => ({ ...p, points: Math.floor(p.points) }));
 }
-export const sellValue = (s: GameState): number => Math.floor(valueParts(s).reduce((sum, p) => sum + p.points, 0));
+export const sellValue = (s: GameState): number => valueParts(s).reduce((sum, p) => sum + p.points, 0);
 
 /**
  * Founder points paid for ending a run a given way. The single source of
  * truth: every button preview and endGame() payout reads from here.
  */
 export function settlementPreview(s: GameState, kind: OutcomeKind): number {
+  const revenge = getsRevenge(s, kind) ? REVENGE_POINTS : 0;
   switch (kind) {
     case 'agi':
-      return sellValue(s) + 100;
+      return sellValue(s) + 100 + revenge;
     case 'consolidation':
-      return sellValue(s) + 50;
+      return sellValue(s) + 50 + revenge;
     case 'sale':
-      return sellValue(s);
+      return sellValue(s) + revenge;
     case 'loss':
-      return Math.floor(sellValue(s) * ECON.lossPayout);
+      return Math.floor(sellValue(s) * ECON.lossPayout) + revenge;
   }
+}
+
+/** Revenge pays for buying the nemesis, however the run ends, or for winning. */
+export function getsRevenge(s: GameState, kind: OutcomeKind): boolean {
+  return s.avenged === true || ((kind === 'agi' || kind === 'consolidation') && s.rivals.some((r) => r.nemesis));
 }
 
 export function prCost(s: GameState): number {

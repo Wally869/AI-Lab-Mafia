@@ -3,7 +3,7 @@
  * takeovers. Fairness rule for plots: what is coming, how much it costs and
  * how long is left are never hidden. Only the attacker's name can be.
  */
-import { AGI_RUN, ECON, GRUDGE, OP_COOLDOWNS, PERK, PLOTS, TAKEOVER, TECH } from './constants';
+import { AGI_RUN, ECON, GRUDGE, OP_COOLDOWNS, PERK, PLOTS, TAKEOVER, TECH, REVENGE_POINTS } from './constants';
 import { addHeat, addRivalHeat, endGame, heatStr, pushLog } from './effects';
 import { acquisitionCost, aliveRivals, fmt, hasPerk, infPrice, moneyUnit, opInfluenceCost } from './helpers';
 import { hasRoom } from './world';
@@ -350,6 +350,10 @@ export function tickTakeover(s: GameState): void {
     s.takeover = null;
     absorb(s, target, s);
     s.acquisitions += 1;
+    if (target.nemesis) {
+      s.avenged = true;
+      pushLog(s, `REVENGE: ${target.name} is yours. +${REVENGE_POINTS} founder points when this run ends, win or lose.`);
+    }
     s.incomeMult *= 1.1;
     pushLog(s, `You own ${target.name}. 'A merger of equals,' says the press release. Income +10%, and the FTC buys a whiteboard.`);
     for (const r of aliveRivals(s)) provoke(r, GRUDGE.perOp / 2);
