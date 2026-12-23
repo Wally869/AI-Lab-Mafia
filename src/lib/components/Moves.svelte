@@ -17,7 +17,7 @@
 
 {#if target}
   <section class="moves" style:--c={target.color} aria-label="Moves against {target.name}">
-    <span class="aim"><RivalIcon name={target.name} size={20} /><b>{target.name}</b></span>
+    <div class="aim"><h3>Dirty work</h3><span><RivalIcon name={target.name} size={16} /><b>{target.name}</b></span></div>
     {#each RIVAL_OPS as op (op.key)}
       {#if op.key === 'acq' && bid && bid.bidder === null}
         <Tile name="Drop your bid" cost="" sub="${fmt(bid.paid * TAKEOVER.refund)} back" onclick={g.walkAway} />

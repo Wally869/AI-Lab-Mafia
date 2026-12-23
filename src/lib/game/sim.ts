@@ -325,7 +325,7 @@ export function runOp(s: GameState, key: OpKey): void {
       addHeat(s, 6);
       s.researchers += ECON.poachResearchers;
       target.agi = Math.max(0, target.agi - ECON.poachAgi);
-      pushLog(s, `${ECON.poachResearchers} researchers leave ${target.name} for you. Their AGI slips ${ECON.poachAgi}%.`);
+      pushLog(s, `${ECON.poachResearchers} researchers leave ${target.name} for you. Their AGI progress slips ${ECON.poachAgi}%.`);
       provoke(target);
       break;
     }
@@ -362,7 +362,7 @@ export function runOp(s: GameState, key: OpKey): void {
       s.cooldowns.sab = OP_COOLDOWNS.sab;
       addHeat(s, 15);
       target.agi = Math.max(0, target.agi - ECON.sabotageAgi);
-      pushLog(s, `A 'power grid incident' corrupts ${target.name}'s checkpoint. Their AGI slips back ${ECON.sabotageAgi}%.`);
+      pushLog(s, `A 'power grid incident' corrupts ${target.name}'s checkpoint. Their AGI progress slips back ${ECON.sabotageAgi}%.`);
       provoke(target);
       break;
     }
@@ -637,7 +637,7 @@ export function tickRivals(s: GameState): void {
     }
     if (r.agi >= 80 && !r.warnedAgi80) {
       r.warnedAgi80 = true;
-      pushLog(s, `WARNING: ${r.name} at 80% AGI. Sabotage them or outrun them.`);
+      pushLog(s, `WARNING: ${r.name} at 80% AGI progress. Sabotage them or outrun them.`);
     }
     if (r.share >= 45 && !r.warnedShare45) {
       r.warnedShare45 = true;

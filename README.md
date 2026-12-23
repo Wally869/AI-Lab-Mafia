@@ -65,7 +65,8 @@ with your moves under them, situation, your lab.
   first. Hover stops it. Low effects or reduced motion shows a still line.
 - **AGI bar:** marks where each singularity stage starts and names the current one.
 - **Situation row:** the only place that asks for a decision. Attacks, events, rival feuds and
-  counter-bids appear there, two at most (`hasRoom()`). Each button shows price, odds and result.
+  counter-bids appear there, two at most (`hasRoom()`). A card keeps its side
+  until it is done, and ignores clicks for its first half second. Each button shows price, odds and result.
 - **Rivals:** attackers and suspects light up. Select one to aim your moves (keys 1 to 4).
   Each card always shows mood, current action, share, AGI, heat, favorite and caught attacks.
 - Any open popup pauses the clock.

@@ -82,7 +82,7 @@ export function maybeIncident(s: GameState): void {
     const r = live[Math.floor(Math.random() * live.length)];
     r.agi = Math.max(0, r.agi - INCIDENT.rivalAgi);
     r.doing = 'Recovering from a hack';
-    pushLog(s, `CYBERATTACK on ${r.name}. Nobody claims it, everybody denies it. Their AGI slips ${INCIDENT.rivalAgi}%.`, 'world');
+    pushLog(s, `CYBERATTACK on ${r.name}. Nobody claims it, everybody denies it. Their AGI progress slips ${INCIDENT.rivalAgi}%.`, 'world');
     return;
   }
   const e = softened(s, inc);
@@ -134,7 +134,7 @@ export function resolveFeud(s: GameState, c: FeudChoice): void {
   s.influence -= feudPrice(s, c);
   s.feud = null;
   a.doing = v.doing = '';
-  const loss = f.kind === 'agi' ? `${f.power}% AGI` : `${f.power}% share`;
+  const loss = f.kind === 'agi' ? `${f.power}% AGI progress` : `${f.power}% share`;
   switch (c) {
     case 'pile': {
       hitVictim(s, f, 1.5);
