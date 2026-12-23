@@ -1,6 +1,6 @@
 /** Display metadata for dirty ops, shared by the Ops tab and the target picker. */
 import { ECON } from './game/constants';
-import { acquisitionCost, aliveRivals, opInfluenceCost, prCost } from './game/helpers';
+import { acquisitionCost, aliveRivals, opInfluenceCost, prCost, spyGain } from './game/helpers';
 import type { PlotKind } from './game/types';
 import type { GameState, OpKey, Rival } from './game/types';
 import { fmt } from './ui.svelte';
@@ -8,24 +8,24 @@ import { fmt } from './ui.svelte';
 export interface OpMeta {
   key: OpKey;
   name: string;
-  sub: string;
+  sub: (s: GameState, r?: Rival) => string;
   /** Base heat, shown after the heat-gain multiplier. */
   heat?: number;
 }
 
 /** Ops aimed at the selected rival. */
 export const RIVAL_OPS: OpMeta[] = [
-  { key: 'poach', name: 'Poach team', sub: 'Take share and 25 research', heat: 6 },
-  { key: 'smear', name: 'Smear', sub: 'They lose share, you catch some', heat: 12 },
-  { key: 'spy', name: 'Espionage', sub: 'Steal research, their AGI −3%', heat: 10 },
-  { key: 'sab', name: 'Sabotage', sub: `Their AGI −${ECON.sabotageAgi}%`, heat: 15 },
-  { key: 'acq', name: 'Hostile bid', sub: 'Buy them out in 20s', heat: 20 },
+  { key: 'poach', name: 'Poach team', sub: () => `+${ECON.poachResearchers} researchers ($${ECON.poachResearchers * ECON.researcherSalary}/s salary), their AGI −${ECON.poachAgi}%`, heat: 6 },
+  { key: 'smear', name: 'Smear', sub: (_, r) => `Their heat +${Math.round(ECON.smearHeat / (r?.defense ?? 1))}. At 100 they are raided`, heat: 8 },
+  { key: 'spy', name: 'Espionage', sub: (s) => `Steal ${spyGain(s)} research`, heat: 10 },
+  { key: 'sab', name: 'Sabotage', sub: () => `Their AGI −${ECON.sabotageAgi}%`, heat: 15 },
+  { key: 'acq', name: 'Hostile bid', sub: () => 'Half their share, income +10%. Others may outbid you', heat: 20 },
 ];
 
 /** Ops without a target. */
 export const SELF_OPS: OpMeta[] = [
-  { key: 'pr', name: 'Marketing blitz', sub: 'Gain share right away', heat: 2 },
-  { key: 'bribe', name: 'Bribe regulator', sub: 'Heat −30, if it works' },
+  { key: 'pr', name: 'Marketing blitz', sub: () => 'Gain share right away', heat: 2 },
+  { key: 'bribe', name: 'Bribe regulator', sub: (s) => `${Math.round((0.8 - s.heat / 300) * 100)}%: heat −30. Else +${Math.round(18 * s.heatGainMult)} heat` },
 ];
 
 /** Why an op cannot run on this rival, or null when only the price is missing. */

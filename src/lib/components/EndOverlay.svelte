@@ -2,11 +2,14 @@
   import { fade } from 'svelte/transition';
   import type { GameController } from '../controller.svelte';
 
+  import { TIERS } from '../game/constants';
+  import { tierIndex } from '../game/helpers';
   import { perkSlots } from '../game/meta';
   import PerkPicker from './PerkPicker.svelte';
 
   let { g }: { g: GameController } = $props();
 
+  const next = $derived(TIERS[tierIndex(g.meta.points) + 1]);
   let copied = $state(false);
 
   const HEADLINES = {
@@ -47,6 +50,7 @@
       <div class="headline">{HEADLINES[o.kind]}</div>
       <p>{o.text}</p>
       <div class="end-points num">+{o.gained} founder pts</div>
+      {#if next}<p>{g.meta.points} points in total. {next.min - g.meta.points} more to become {next.name}.</p>{/if}
       {#if o.byRival}<p class="nemesis-note">{o.byRival} won. They will remember you next run, and so will you.</p>{/if}
       {#if perkSlots(g.meta.points) > 0}<PerkPicker {g} />{/if}
       <div class="actions">

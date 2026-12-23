@@ -3,10 +3,11 @@
  * takeovers. Fairness rule for plots: what is coming, how much it costs and
  * how long is left are never hidden. Only the attacker's name can be.
  */
-import { AGI_RUN, ECON, GRUDGE, OP_COOLDOWNS, PERK, PLOTS, TAKEOVER } from './constants';
-import { addHeat, endGame, heatStr, pushLog } from './effects';
-import { acquisitionCost, aliveRivals, fmt, hasPerk, opInfluenceCost, revenue } from './helpers';
-import type { GameState, Plot, PlotKind, Rival } from './types';
+import { AGI_RUN, ECON, GRUDGE, OP_COOLDOWNS, PERK, PLOTS, TAKEOVER, TECH } from './constants';
+import { addHeat, addRivalHeat, endGame, heatStr, pushLog } from './effects';
+import { acquisitionCost, aliveRivals, fmt, hasPerk, infPrice, moneyUnit, opInfluenceCost } from './helpers';
+import { hasRoom } from './world';
+import type { GameState, Plot, PlotKind, Rival, Takeover } from './types';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const alive = (r: Rival | undefined): r is Rival => r !== undefined && r.share > 0.05;
@@ -27,6 +28,7 @@ function weightedPick<T>(items: T[], weight: (t: T) => number): T {
 /** The player hit this rival. Vindictive rivals stay angry longer. */
 export function provoke(r: Rival, amount: number = GRUDGE.perOp): void {
   r.grudge = Math.min(100, r.grudge + amount * (GRUDGE.base + r.retaliation));
+  r.truce = 0;
 }
 
 export function mood(r: Rival): 'furious' | 'hostile' | 'wary' | 'calm' {
@@ -61,22 +63,16 @@ function rollPower(s: GameState, kind: PlotKind, aggr: number): number {
   }
 }
 
-/**
- * Something is waiting for an answer. Attacks, events and counter-bids never
- * overlap, so the player has one decision at a time.
- */
-export function needsDecision(s: GameState): boolean {
-  return s.plot !== null || s.event !== null || (s.takeover !== null && s.takeover.bidder !== null);
-}
-
 export function maybeAnnouncePlot(s: GameState): void {
-  if (s.ended || needsDecision(s) || s.plotCooldown > 0 || s.ticks < PLOTS.graceSeconds) return;
+  if (s.ended || s.plot || !hasRoom(s) || s.plotCooldown > 0 || s.ticks < PLOTS.graceSeconds) return;
   const aggr = aggression(s);
   if (Math.random() > PLOTS.chance * aggr) return;
-  const pool = s.rivals.map((r, i) => ({ r, i })).filter(({ r }) => alive(r));
+  const pool = s.rivals.map((r, i) => ({ r, i })).filter(({ r }) => alive(r) && r.truce <= 0);
   if (pool.length === 0) return;
 
-  const running = s.training !== null || s.agiProgress !== null;
+  // Sabotage must land while the run still matters, or it is not worth announcing.
+  const left = runSecondsLeft(s);
+  const running = left > PLOTS.minWarnSeconds;
   const kinds: PlotKind[] = running
     ? ['sabotage', 'sabotage', 'undercut', 'leak', 'headhunt']
     : ['undercut', 'leak', 'headhunt'];
@@ -85,15 +81,17 @@ export function maybeAnnouncePlot(s: GameState): void {
   const actor = weightedPick(pool, ({ r }) => r.grow * (1 + r.grudge / 25) * (r.signature === kind ? PLOTS.signatureWeight : 1));
   const others = pool.filter((p) => p.i !== actor.i);
   const insider = hasPerk(s, 'insider');
-  const known = insider || others.length === 0 || Math.random() > PLOTS.unknownChance;
+  const known = insider || others.length === 0 || Math.random() > PLOTS.unknownChance - TECH.intelKnown * s.tech.intel;
   const suspects = known
     ? [actor.i]
     : [actor.i, others[Math.floor(Math.random() * others.length)].i].sort((a, b) => a - b);
-  const total =
-    (s.agiProgress !== null ? PLOTS.warnSecondsRun : PLOTS.warnSeconds) + (insider ? PERK.insiderSeconds : 0);
+  const warn =
+    (s.agiProgress !== null ? PLOTS.warnSecondsRun : PLOTS.warnSeconds) + (insider ? PERK.insiderSeconds : 0) + s.tech.intel;
+  const total = kind === 'sabotage' ? Math.min(warn, left - 1) : warn;
   const bold = 1 + PLOTS.emboldenPerHit * Math.min(s.unanswered, PLOTS.emboldenMaxHits);
   const power = Math.round(rollPower(s, kind, aggr) * bold * 10) / 10;
   s.plot = { kind, actor: actor.i, known, suspects, power, secondsLeft: total, total };
+  if (known) actor.r.doing = 'Attacking you';
 }
 
 /** What lands if the player does nothing. Same numbers landPlot() applies. */
@@ -112,16 +110,26 @@ export function plotStakes(s: GameState, p: Plot): string {
   }
 }
 
-/** Price of a guaranteed block. */
+/** Price of a guaranteed block. It grows with what is at stake. */
 export function blockCost(s: GameState, p: Plot): { cash: number; influence: number } {
+  const off = 1 - TECH.blockDiscount * s.tech.security;
   if (p.kind === 'undercut' || p.kind === 'headhunt') {
-    return { cash: Math.round((50 + revenue(s) * 4) / 10) * 10, influence: 0 };
+    return { cash: Math.round((PLOTS.blockCashUnits * moneyUnit(s) * off) / 10) * 10, influence: 0 };
   }
-  return { cash: 0, influence: PLOTS.blockInfluence[p.kind] };
+  const rate = PLOTS.blockPerPower[p.kind === 'leak' ? 'leak' : s.agiProgress !== null ? 'run' : 'training'];
+  return { cash: 0, influence: infPrice(s, p.power * rate * off) };
 }
 
+export const traceCost = (s: GameState): number => infPrice(s, PLOTS.traceCost);
+export const strikeCost = (s: GameState): number => infPrice(s, PLOTS.strikeCost);
+
 function closePlot(s: GameState): void {
-  if (s.plot?.known) s.rivals[s.plot.actor].caught.push(s.plot.kind);
+  if (s.plot?.known) {
+    const r = s.rivals[s.plot.actor];
+    r.caught.push(s.plot.kind);
+    r.doing = '';
+    addRivalHeat(s, r, PLOTS.knownHeat);
+  }
   s.plot = null;
   s.plotCooldown = s.agiProgress !== null ? PLOTS.gapRun : PLOTS.gap;
 }
@@ -149,41 +157,31 @@ export function blockPlot(s: GameState): void {
 }
 
 export function canTrace(s: GameState): boolean {
-  return !s.ended && s.plot !== null && !s.plot.known && s.influence >= PLOTS.traceCost;
+  return !s.ended && s.plot !== null && !s.plot.known && s.influence >= traceCost(s);
 }
 
 /** Pay to learn who is behind the current plot. */
 export function tracePlot(s: GameState): void {
   if (!s.plot || !canTrace(s)) return;
-  s.influence -= PLOTS.traceCost;
+  s.influence -= traceCost(s);
   s.plot.known = true;
   s.plot.suspects = [s.plot.actor];
   pushLog(s, `Traced: ${s.rivals[s.plot.actor].name} is behind it.`);
 }
 
+/** Only an identified attacker can be hit. A guess never stops an attack. */
 export function canStrike(s: GameState): boolean {
-  return !s.ended && s.plot !== null && s.influence >= PLOTS.strikeCost;
+  return !s.ended && s.plot !== null && s.plot.known && s.influence >= strikeCost(s);
 }
 
-/**
- * Hit the attacker before the attack lands. Guessing wrong costs the
- * influence, lets the attack through and makes a new enemy.
- */
-export function strikeFirst(s: GameState, suspect: number): void {
+/** Hit the attacker before the attack lands. */
+export function strikeFirst(s: GameState): void {
   const p = s.plot;
-  if (!p || !canStrike(s) || !p.suspects.includes(suspect)) return;
-  s.influence -= PLOTS.strikeCost;
+  if (!p || !canStrike(s)) return;
+  s.influence -= strikeCost(s);
   addHeat(s, PLOTS.strikeHeat);
   if (s.ended) return;
-  const r = s.rivals[suspect];
-  if (suspect !== p.actor) {
-    r.grudge = Math.min(100, r.grudge + PLOTS.falseAccusationGrudge);
-    p.known = true;
-    p.suspects = [p.actor];
-    pushLog(s, `WRONG LAB. ${r.name} had nothing to do with it, and is now out for you. It was ${s.rivals[p.actor].name}.`);
-    return;
-  }
-  p.known = true;
+  const r = s.rivals[p.actor];
   s.unanswered = 0;
   const taken = Math.min(PLOTS.strikeShare / r.defense, r.share);
   r.share -= taken;
@@ -271,7 +269,9 @@ export function launchTakeover(s: GameState, target: Rival): void {
     base: cost,
     bidder: null,
     rounds: 0,
+    counterAt: null,
   };
+  planCounter(s);
   provoke(target);
   pushLog(s, `You launch a hostile bid for ${target.name}. $${fmt(cost)} in escrow. The other labs are watching.`);
   addHeat(s, TAKEOVER.launchHeat);
@@ -293,6 +293,7 @@ export function raiseBid(s: GameState): void {
   t.paid += cost;
   t.bidder = null;
   t.rounds += 1;
+  planCounter(s);
   pushLog(s, `You raise by $${fmt(cost)}. The bankers applaud. They get a percentage.`);
 }
 
@@ -333,6 +334,13 @@ export function tickTakeover(s: GameState): void {
   }
   if (t.bidder !== null && !alive(s.rivals[t.bidder])) t.bidder = null;
 
+  // A due counter-bid stops the clock until there is room to answer it.
+  if (t.bidder === null && t.counterAt !== null && t.secondsLeft <= t.counterAt) {
+    if (!hasRoom(s)) return;
+    t.counterAt = null;
+    if (counterBid(s, t)) return;
+  }
+
   t.secondsLeft -= 1;
   if (t.secondsLeft <= 0) {
     if (t.bidder !== null) {
@@ -352,21 +360,31 @@ export function tickTakeover(s: GameState): void {
     return;
   }
 
-  const maxRounds = hasPerk(s, 'raider') ? 1 : TAKEOVER.maxRounds;
-  const early = t.secondsLeft <= t.total - 3;
-  if (!needsDecision(s) && t.rounds < maxRounds && early && Math.random() < TAKEOVER.counterChance) {
-    const pool = s.rivals
-      .map((r, i) => ({ r, i }))
-      .filter(({ r, i }) => i !== t.target && alive(r) && r.share + target.share * TAKEOVER.retention < TAKEOVER.bidderShareCap);
-    if (pool.length === 0) return;
-    const b = weightedPick(pool, ({ r }) => r.share * (1 + r.grudge / 50));
-    t.bidder = b.i;
-    t.secondsLeft = Math.max(t.secondsLeft, TAKEOVER.answerSeconds);
-    pushLog(s, `COUNTER-BID: ${b.r.name} wants ${target.name} too. Raise or lose it to them.`);
-  }
 }
 
-/** Seconds the AGI run still needs at the current progress. */
+/** Decide now whether and when the next counter-bid comes, so stalling cannot prevent it. */
+function planCounter(s: GameState): void {
+  const t = s.takeover;
+  if (!t) return;
+  const odds = t.rounds >= (hasPerk(s, 'raider') ? 1 : 2) ? 0 : TAKEOVER.counterOdds[t.rounds];
+  t.counterAt = Math.random() < odds ? 2 + Math.floor(Math.random() * Math.max(1, t.secondsLeft - 5)) : null;
+}
+
+function counterBid(s: GameState, t: Takeover): boolean {
+  const target = s.rivals[t.target];
+  const pool = s.rivals
+    .map((r, i) => ({ r, i }))
+    .filter(({ r, i }) => i !== t.target && alive(r) && r.share + target.share * TAKEOVER.retention < TAKEOVER.bidderShareCap);
+  if (pool.length === 0) return false;
+  const b = weightedPick(pool, ({ r }) => r.share * (1 + r.grudge / 50));
+  t.bidder = b.i;
+  t.secondsLeft = Math.max(t.secondsLeft, TAKEOVER.answerSeconds);
+  pushLog(s, `COUNTER-BID: ${b.r.name} wants ${target.name} too. Raise or lose it to them.`);
+  return true;
+}
+
+/** Seconds the current training or AGI run still needs. */
 export function runSecondsLeft(s: GameState): number {
-  return s.agiProgress === null ? 0 : Math.ceil(((100 - s.agiProgress) / 100) * AGI_RUN.seconds);
+  if (s.agiProgress !== null) return Math.ceil(((100 - s.agiProgress) / 100) * AGI_RUN.seconds);
+  return s.training ? Math.ceil(s.training.total - s.training.done) : 0;
 }

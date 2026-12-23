@@ -1,10 +1,12 @@
 /** Headless players for balance checks. Seeded, so results are repeatable. */
-import { AGI_RUN, BUILDINGS, PLOTS, STRUCTURAL, TIERS, TRAIN_RUNS } from '../src/lib/game/constants';
-import { acquisitionCost, canAcquire, demand, effectiveCompute, netCashFlow, prCost, revenue, totalCompute, opInfluenceCost } from '../src/lib/game/helpers';
+import { AGI_RUN, BUILDINGS, STRUCTURAL, TIERS, TRAIN_RUNS } from '../src/lib/game/constants';
+import { acquisitionCost, canAcquire, demand, moneyUnit, techCost, effectiveCompute, netCashFlow, prCost, revenue, totalCompute, opInfluenceCost } from '../src/lib/game/helpers';
 import { newMeta } from '../src/lib/game/meta';
-import { blockCost, blockPlot, canRaise, raiseBid, strikeFirst, tracePlot, walkAway } from '../src/lib/game/rivalry';
-import { answerPrompt, buyBuilding, buyScience, buyStructural, createGame, resolveEvent, runOp, sellCompany, startTraining, tick } from '../src/lib/game/sim';
-import type { GameState, OpKey, PerkKey } from '../src/lib/game/types';
+import { canPick, eventById, optionPrice, type EventOption } from '../src/lib/game/events';
+import { canFeud, resolveFeud } from '../src/lib/game/world';
+import { blockCost, blockPlot, canRaise, raiseBid, strikeCost, strikeFirst, traceCost, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { answerPrompt, buyBuilding, buyScience, buyStructural, buyTech, createGame, resolveEvent, runOp, sellCompany, startTraining, tick } from '../src/lib/game/sim';
+import type { Effect, FeudChoice, GameState, OpKey, PerkKey, TechKey } from '../src/lib/game/types';
 
 let seed = 1;
 Math.random = () => {
@@ -28,11 +30,17 @@ export interface Policy {
   optimize: number; blitzFrac: number;
   defend: 'ignore' | 'block' | 'strike';
   perks: PerkKey[];
+  /** Research upgrades to buy, as levels. */
+  tech: Record<TechKey, number>;
+  feud: FeudChoice;
+  /** Answer events by expected value, or let them time out. */
+  events: 'think' | 'ignore';
 }
 
 export const BASE: Policy = {
   cps: 3, clickUntil: 120, researchers: 4, lobbyists: 5, over: 1.5, price: 50, ops: ['sab'], sabAt: 60, bribeAt: 50, heatCap: 60,
   opsec: true, capture: true, cartel: true, papers: true, train: true, optimize: 6, blitzFrac: 0.15, defend: 'block', perks: [],
+  tech: { agents: 1, security: 1, intel: 0, safety: 1 }, feud: 'warn', events: 'think',
 };
 
 export function play(points: number, p: Policy, sd: number, opts: { maxT?: number; sellAt?: number; tweak?: (s: GameState) => void } = {}): GameState {
@@ -49,17 +57,16 @@ export function play(points: number, p: Policy, sd: number, opts: { maxT?: numbe
 }
 
 function act(s: GameState, p: Policy): void {
-  if (s.event) {
-    const ok = [s.influence >= 15, s.cash > 3 * (800 + revenue(s) * 12), s.cash > 5400, s.cash > 3600, s.cash > 7500][s.event.index] ?? false;
-    resolveEvent(s, ok ? 0 : 1);
-  }
+  if (s.event && p.events === 'think') answerEvent(s);
+  if (s.feud && p.feud !== 'ignore' && canFeud(s, p.feud)) resolveFeud(s, p.feud);
+  if (s.ended) return;
   if (s.ticks < p.clickUntil) for (let i = 0; i < p.cps; i++) answerPrompt(s);
 
   // React like a person: not in the first two seconds of a warning.
   if (s.plot && s.plot.total - s.plot.secondsLeft >= 2 && p.defend !== 'ignore') {
-    if (p.defend === 'strike' && s.influence >= PLOTS.strikeCost + (s.plot.known ? 0 : PLOTS.traceCost)) {
+    if (p.defend === 'strike' && s.influence >= strikeCost(s) + (s.plot.known ? 0 : traceCost(s))) {
       tracePlot(s);
-      strikeFirst(s, s.plot.actor);
+      strikeFirst(s);
     } else {
       const c = blockCost(s, s.plot);
       if (s.cash > c.cash * 1.5 && s.influence >= c.influence && !(s.plot.kind === 'headhunt' && s.research < 100)) blockPlot(s);
@@ -75,6 +82,10 @@ function act(s: GameState, p: Policy): void {
   const busy = s.training !== null || s.agiProgress !== null;
   if (p.train && !busy && (s.gen < 4 || ((!p.opsec || s.opsec) && s.heat < 45))) startTraining(s);
   if (Math.round((s.computeMult - 1) * 10) < p.optimize && s.scienceCosts[0] < spec.research * 0.5) buyScience(s, 0);
+  for (const [k, lvl] of Object.entries(p.tech) as [TechKey, number][]) {
+    const c = techCost(s, k);
+    if (c !== null && s.tech[k] < lvl && c < spec.research * 0.6) buyTech(s, k);
+  }
   if (p.papers && s.research > s.scienceCosts[1] * 3) buyScience(s, 1);
   const saving = p.train && !busy && s.research > spec.research * 0.7 ? spec.cash : 0;
 
@@ -111,17 +122,19 @@ function act(s: GameState, p: Policy): void {
   const lead = live.reduce((a, b) => (b.r.agi > a.r.agi ? b : a));
   const big = live.reduce((a, b) => (b.r.share > a.r.share ? b : a));
   if (p.ops.includes('sab') && lead.r.agi >= p.sabAt && s.heat < 82) { s.targetIdx = lead.i; runOp(s, 'sab'); }
-  if (big.r.share > 50) { s.targetIdx = big.i; runOp(s, 'smear'); }
+  if (big.r.share > 48) { s.targetIdx = big.i; runOp(s, 'smear'); }
   for (const o of p.ops) {
     if (s.ended || s.heat > p.heatCap) return;
     if (o === 'sab') continue;
     if (o === 'pr') { if (prCost(s) < s.cash * p.blitzFrac) runOp(s, 'pr'); continue; }
     if (s.influence < reserve + opInfluenceCost(s, o)) continue;
+    // Poached staff want salaries.
+    if (o === 'poach' && netCashFlow(s) < 12) continue;
     if (o === 'acq') {
       const t = live.filter((x) => canAcquire(s, x.r)).sort((a, b) => acquisitionCost(s, a.r) - acquisitionCost(s, b.r))[0];
       if (!t) continue;
       s.targetIdx = t.i;
-    } else s.targetIdx = o === 'spy' ? lead.i : big.i;
+    } else s.targetIdx = o === 'smear' ? live.reduce((a, b) => (b.r.heat > a.r.heat ? b : a)).i : lead.i;
     runOp(s, o);
   }
 }
@@ -154,8 +167,9 @@ const pick = <T,>(a: T[]): T => a[Math.floor(rnd() * a.length)];
 const PERK_KEYS: PerkKey[] = ['fixer', 'insider', 'raider', 'regulator', 'angel', 'autopilot', 'dreamteam', 'dumping'];
 export const STYLES: Record<string, OpKey[][]> = {
   science: [[], ['sab'], ['sab', 'spy'], ['spy']],
-  market: [['sab', 'pr'], ['sab', 'pr', 'poach'], ['pr', 'poach', 'smear']],
-  mafia: [['acq'], ['sab', 'acq'], ['sab', 'acq', 'poach'], ['acq', 'pr', 'poach']],
+  market: [['sab', 'pr'], ['pr'], ['pr', 'smear'], ['sab', 'pr', 'smear']],
+  buyout: [['acq'], ['sab', 'acq'], ['sab', 'acq', 'poach'], ['acq', 'pr', 'poach']],
+  smear: [['smear'], ['sab', 'smear'], ['smear', 'spy'], ['smear', 'poach']],
 };
 
 function randomPolicy(slots: number, ops: OpKey[][], fixed: Partial<Policy>): Policy {
@@ -164,7 +178,9 @@ function randomPolicy(slots: number, ops: OpKey[][], fixed: Partial<Policy>): Po
     cps: 3, clickUntil: pick([60, 120, 180]), researchers: pick([0, 2, 5, 8, 12, 16]), lobbyists: pick([2, 4, 6, 10]), over: pick([1, 1.2, 1.5, 2, 3]),
     price: pick([0, 25, 50, 75, 100]), ops: pick(ops), sabAt: pick([15, 40, 60, 75]), bribeAt: pick([35, 50, 65, 80]), heatCap: pick([40, 60, 75]),
     opsec: pick([true, false]), capture: pick([true, false]), cartel: pick([true, false]), papers: pick([true, false]), train: true,
-    optimize: pick([0, 3, 6, 9]), blitzFrac: pick([0.1, 0.3, 0.6]), defend: pick(['ignore', 'block', 'block', 'strike']), perks, ...fixed,
+    optimize: pick([0, 3, 6, 9]), blitzFrac: pick([0.1, 0.3, 0.6]), defend: pick(['ignore', 'block', 'block', 'strike']), perks,
+    tech: { agents: pick([0, 1, 2, 3]), security: pick([0, 1, 2, 3]), intel: pick([0, 0, 1, 2]), safety: pick([0, 1, 2, 3]) },
+    feud: pick(['ignore', 'pile', 'report', 'warn']), events: 'think', ...fixed,
   };
 }
 
@@ -185,4 +201,23 @@ export function tune(tier: number, ops: OpKey[][], fixed: Partial<Policy> = {}, 
     pool = [...pool.map((x) => x.p), ...kids].map((p) => ({ p, v: score(p, 14) })).sort((a, b) => b.v - a.v).slice(0, 12);
   }
   return pool.map(({ p }) => ({ p, v: score(p, 50) })).sort((a, b) => b.v - a.v)[0].p;
+}
+
+/** Rough worth of an effect, in seconds of revenue. */
+function worth(s: GameState, e: Effect | undefined): number {
+  if (!e) return 0;
+  const heat = e.heat ?? 0;
+  return (e.cash ?? 0) + ((e.cashPct ?? 0) / 100) * (s.cash / moneyUnit(s)) + (e.research ?? 0) * 60 + (e.inf ?? 0) * 0.5 - heat * (s.heat > 55 && heat > 0 ? 2 : 0.6)
+    + (e.share ?? 0) * 8 + (e.researchers ?? 0) * 4 - (e.shortage ?? 0) * 0.4 - (e.drain ?? 0) * 0.35 + (e.leaderHeat ?? 0) * 0.25;
+}
+function answerEvent(s: GameState): void {
+  const opts = eventById(s.event!.id).options;
+  const value = (o: EventOption) => {
+    const price = optionPrice(s, o);
+    if (!canPick(s, o) || price.cash > s.cash * 0.5) return -Infinity;
+    const odds = o.odds ?? 1;
+    return odds * worth(s, o.win) + (1 - odds) * worth(s, o.lose) - (o.pay?.cash ?? 0) - (o.pay?.inf ?? 0) * 0.5;
+  };
+  const best = opts.map((o, i) => ({ i, v: value(o) })).reduce((a, b) => (b.v > a.v ? b : a));
+  resolveEvent(s, best.i);
 }

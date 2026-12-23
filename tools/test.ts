@@ -1,12 +1,15 @@
 /** Rule checks for the pure sim. Run with `npm test`. */
 import assert from 'node:assert/strict';
 import { PLOTS, REVENGE_POINTS, RIVAL_DEFS, TIERS } from '../src/lib/game/constants';
-import { endGame, pushLog } from '../src/lib/game/effects';
+import { addRivalHeat, endGame, pushLog } from '../src/lib/game/effects';
 import { playerAgi, settlementPreview } from '../src/lib/game/helpers';
 import { newMeta, parseMeta, settleRun, togglePerk } from '../src/lib/game/meta';
-import { blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
+import { effectParts, EVENTS, optionPrice, resolveEvent } from '../src/lib/game/events';
+import { openDecisions, resolveFeud } from '../src/lib/game/world';
+import { blockCost, blockPlot, canBlock, launchTakeover, maybeAnnouncePlot, plotStakes, raiseBid, strikeFirst, tickPlot, tickTakeover, tracePlot, walkAway } from '../src/lib/game/rivalry';
 import { createGame, tick } from '../src/lib/game/sim';
 import type { GameState, PlotKind } from '../src/lib/game/types';
+import { DATA } from '../src/lib/standard/data';
 import * as L from '../src/lib/standard/sim';
 import { BASE, play, setSeed } from './bot';
 
@@ -97,18 +100,100 @@ test('block always works and is refused when broke', () => {
   assert.equal(canBlock(poor), false);
 });
 
-test('trace names the attacker; a wrong accusation makes an enemy and stops nothing', () => {
-  const a = rich();
-  plot(a, 'leak', 5);
-  tracePlot(a);
-  assert.deepEqual(a.plot!.suspects, [0]);
+test('an unknown attacker cannot be hit; a traced one can', () => {
   const s = rich();
   plot(s, 'leak', 5);
-  strikeFirst(s, 1);
-  assert.ok(s.plot !== null);
-  assert.ok(s.rivals[1].grudge > 40);
-  strikeFirst(s, 0);
+  strikeFirst(s);
+  assert.ok(s.plot !== null, 'a guess is not a defense');
+  tracePlot(s);
+  assert.deepEqual(s.plot!.suspects, [0]);
+  strikeFirst(s);
   assert.equal(s.plot, null);
+  assert.ok(s.rivals[0].heat > 0, 'a caught attacker draws attention');
+});
+
+test('protection costs more when more is at stake', () => {
+  const price = (gen: number, run: boolean) => {
+    const s = Object.assign(rich(), { gen, agiProgress: run ? 10 : null, training: run ? null : { total: 40, done: 5, lock: 0 } });
+    plot(s, 'sabotage', run ? 11 : 30);
+    return blockCost(s, s.plot!).influence;
+  };
+  assert.ok(price(1, false) < price(3, false) && price(3, false) < price(4, true));
+});
+
+test('counter-bids wait for room and cannot be stalled away', () => {
+  const s = rich();
+  launchTakeover(s, s.rivals[3]);
+  s.takeover!.counterAt = 10;
+  s.event = { id: 'memo', secondsLeft: 99 };
+  s.feud = { attacker: 0, victim: 1, kind: 'agi', power: 2, secondsLeft: 99 };
+  for (let i = 0; i < 40; i++) tickTakeover(s);
+  assert.equal(s.takeover!.secondsLeft, 10, 'the clock holds');
+  s.feud = null;
+  tickTakeover(s);
+  assert.notEqual(s.takeover!.bidder, null);
+});
+
+test('sabotage always lands while the run is still on', () => {
+  let seen = 0;
+  for (let i = 0; i < 1500; i++) {
+    const s = rich();
+    s.training = { total: 30, done: Math.floor(Math.random() * 30), lock: 0.4 };
+    maybeAnnouncePlot(s);
+    if (s.plot?.kind !== 'sabotage') continue;
+    seen++;
+    assert.ok(s.plot.secondsLeft < s.training.total - s.training.done && s.plot.secondsLeft >= 6);
+  }
+  assert.ok(seen > 30);
+});
+
+test('events do exactly what the button says', () => {
+  for (const ev of EVENTS) {
+    const free = ev.options[ev.options.length - 1];
+    assert.ok(!free.pay, `${ev.id}: the default must be free`);
+    for (let i = 0; i < ev.options.length; i++) for (let k = 0; k < 6; k++) {
+      const s = Object.assign(rich(), { gen: 3, heat: 40, stage: 3 });
+      s.event = { id: ev.id, secondsLeft: 5 };
+      const o = ev.options[i];
+      const p = optionPrice(s, o);
+      const before = { cash: s.cash, inf: s.influence, sum: total(s) };
+      const texts = [o.win, o.lose].map((e) => effectParts(s, e).map((x) => x.text));
+      resolveEvent(s, i);
+      assert.equal(s.event, null);
+      assert.ok(texts.some((t) => t.every((x) => s.log.some((l) => l.text.includes(x)))), ev.id);
+      if (!o.win?.cash && !o.lose?.cash && !o.lose?.cashPct) assert.equal(s.cash, before.cash - p.cash, ev.id);
+      assert.ok(Math.abs(total(s) - before.sum) < 1e-9, ev.id);
+    }
+  }
+});
+
+test('feuds: report heats the attacker, a warned victim leaves you alone, share is conserved', () => {
+  const at = (c: 'pile' | 'report' | 'warn' | 'ignore') => {
+    const s = rich();
+    const before = total(s);
+    s.feud = { attacker: 0, victim: 1, kind: 'share', power: 3, secondsLeft: 5 };
+    resolveFeud(s, c);
+    assert.ok(Math.abs(total(s) - before) < 1e-9);
+    return s;
+  };
+  assert.ok(at('report').rivals[0].heat >= 30);
+  assert.ok(at('warn').rivals[1].truce > 0);
+  assert.ok(at('pile').share > 30);
+  assert.ok(at('ignore').rivals[0].share > at('warn').rivals[0].share);
+});
+
+test('rivals are raided at 100 heat', () => {
+  const s = rich();
+  const r = s.rivals[0];
+  const [share, sum] = [r.share, total(s)];
+  addRivalHeat(s, r, 120);
+  assert.ok(r.share < share && r.heat < 100);
+  assert.ok(Math.abs(total(s) - sum) < 1e-9);
+});
+
+test('the favorite changes from run to run', () => {
+  const picks = new Set(Array.from({ length: 60 }, () => createGame(newMeta()).rivals.reduce((a, b) => (b.grow > a.grow ? b : a)).name));
+  assert.equal(picks.size, 4);
 });
 
 test('takeover: win, counter-bid, raise, lose', () => {
@@ -175,7 +260,8 @@ test('a file only records attacks the player could identify', () => {
   blockPlot(s);
   assert.deepEqual(s.rivals[0].caught, []);
   plot(s, 'leak', 5);
-  strikeFirst(s, 0);
+  tracePlot(s);
+  strikeFirst(s);
   assert.deepEqual(s.rivals[0].caught, ['leak']);
 });
 
@@ -189,7 +275,8 @@ test('ignored attacks embolden rivals until the player pushes back', () => {
   assert.equal(s.unanswered, 0);
 });
 
-test('attacks, events and counter-bids never overlap', () => {
+test('never more than two decisions at once', () => {
+  let two = 0;
   for (let seed = 1; seed <= 12; seed++) {
     setSeed(seed);
     const s = rich();
@@ -197,19 +284,20 @@ test('attacks, events and counter-bids never overlap', () => {
     for (let i = 0; i < 400 && !s.ended; i++) {
       if (!s.takeover && i % 40 === 0) launchTakeover(s, s.rivals[3]);
       tick(s);
-      const open = [s.plot, s.event, s.takeover?.bidder ?? null].filter((x) => x !== null).length;
-      assert.ok(open <= 1, `seed ${seed}, second ${i}`);
+      assert.ok(openDecisions(s) <= 2, `seed ${seed}, second ${i}`);
+      if (openDecisions(s) === 2) two++;
     }
   }
+  assert.ok(two > 0);
 });
 
 test('scaling laws: buying the maximum never overspends', () => {
   const s = L.newLab();
   for (const cash of [12, 100, 5e3, 1e6, 3.3e9]) {
     s.cash = cash;
-    const n = L.affordable(s, 0);
-    assert.ok(n >= 1 && L.hardwareCost(s, 0, n) <= cash && L.hardwareCost(s, 0, n + 1) > cash, String(cash));
-    L.buyHardware(s, 0, n);
+    const n = L.affordable(s, 'owned', 0);
+    assert.ok(n >= 1 && L.unitCost(s, 'owned', 0, n) <= cash && L.unitCost(s, 'owned', 0, n + 1) > cash, String(cash));
+    L.buy(s, 'owned', 0, n);
     assert.ok(s.cash >= 0);
     s.owned[0] = 0;
   }
@@ -235,9 +323,39 @@ test('scaling laws: time away is capped and pays half without the night shift', 
   assert.equal(L.away(s, -50).cash, 0);
 });
 
+test('scaling laws: the internet runs out, once', () => {
+  const s = L.newLab();
+  s.model = 3;
+  s.sources[0] = 40;
+  for (let i = 0; i < 4000; i++) L.step(s, 1);
+  assert.ok(Math.abs(s.data - DATA.internet) < 1e-6);
+  assert.equal(L.dataRate(s), 0);
+});
+
+test('scaling laws: training needs data, dark hardware makes less, trust moves cash', () => {
+  const s = L.newLab();
+  Object.assign(s, { model: 6, research: 1e30, data: 0 });
+  assert.equal(L.trainModel(s), false);
+  s.owned[3] = 100;
+  const dim = L.compute(s);
+  assert.ok(L.powered(s) < 1);
+  s.plants[2] = 10;
+  assert.ok(L.powered(s) === 1 && L.compute(s) > dim);
+  s.trust = 100;
+  const loved = L.cashRate(s);
+  s.trust = 0;
+  assert.ok(Math.abs(loved / L.cashRate(s) - 3) < 1e-9);
+  assert.ok(L.decide(s, 0) && s.answers[3] === 0);
+});
+
+test('scaling laws: old saves keep their lights on', () => {
+  const { data, scraped, trust, programs, answers, sources, plants, ...old } = Object.assign(L.newLab(), { model: 8, owned: [60, 52, 70, 40, 22, 9, 3, 0] });
+  assert.equal(L.powered(L.parseLab(old)!), 1);
+});
+
 test('scaling laws: the ending needs the player, and saves survive', () => {
   const s = L.newLab();
-  Object.assign(s, { model: 11, research: 1e30, breakthroughs: ['b8'] });
+  Object.assign(s, { model: 11, research: 1e30, data: 1e30, breakthroughs: ['b8'] });
   L.step(s, 1);
   assert.equal(s.finishedAt, null);
   assert.ok(L.trainModel(s) && s.finishedAt !== null);

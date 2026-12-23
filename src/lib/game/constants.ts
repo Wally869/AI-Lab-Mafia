@@ -1,15 +1,15 @@
-import type { BuildingDef, GenSpec, OpKey, PerkKey, PlotKind, Tier, TrainSpec } from './types';
+import type { BuildingDef, GenSpec, OpKey, PerkKey, PlotKind, TechKey, Tier, TrainSpec } from './types';
 
 /**
  * Tiers buy options, not an easier fight: a small head start and perk slots,
  * against faster rivals (`league`).
  */
 export const TIERS: Tier[] = [
-  { min: 0,   name: 'Garage nobody',  cash: 150,  influence: 0,  researchers: 0, lobbyists: 0, datacenters: 0, incomeMult: 1,    researchMult: 1,    league: 1,    perkSlots: 0 },
-  { min: 25,  name: 'Angel-backed',   cash: 1300, influence: 8,  researchers: 2, lobbyists: 0, datacenters: 0, incomeMult: 1.05, researchMult: 1.05, league: 1.06, perkSlots: 1 },
-  { min: 100, name: 'VC darling',     cash: 1500, influence: 10, researchers: 1, lobbyists: 0, datacenters: 1, incomeMult: 1.1,  researchMult: 1.1,  league: 1.18, perkSlots: 2 },
-  { min: 250, name: 'Unicorn',        cash: 2500, influence: 15, researchers: 2, lobbyists: 1, datacenters: 1, incomeMult: 1.15, researchMult: 1.15, league: 1.32, perkSlots: 3 },
-  { min: 500, name: 'Serial founder', cash: 4000, influence: 20, researchers: 2, lobbyists: 1, datacenters: 1, incomeMult: 1.2,  researchMult: 1.2,  league: 1.6, perkSlots: 4 },
+  { min: 0,   name: 'Garage nobody',  cash: 150,  influence: 0,  researchers: 0, lobbyists: 0, datacenters: 0, incomeMult: 1,    researchMult: 1,    league: 0.92, perkSlots: 0 },
+  { min: 25,  name: 'Angel-backed',   cash: 1300, influence: 8,  researchers: 2, lobbyists: 0, datacenters: 0, incomeMult: 1.05, researchMult: 1.05, league: 1.04, perkSlots: 1 },
+  { min: 100, name: 'VC darling',     cash: 1500, influence: 10, researchers: 1, lobbyists: 0, datacenters: 1, incomeMult: 1.1,  researchMult: 1.1,  league: 1.14, perkSlots: 2 },
+  { min: 250, name: 'Unicorn',        cash: 2500, influence: 15, researchers: 2, lobbyists: 1, datacenters: 1, incomeMult: 1.15, researchMult: 1.15, league: 1.26, perkSlots: 3 },
+  { min: 500, name: 'Serial founder', cash: 4000, influence: 20, researchers: 2, lobbyists: 1, datacenters: 1, incomeMult: 1.2,  researchMult: 1.2,  league: 1.45, perkSlots: 4 },
 ];
 
 export const PERKS: { key: PerkKey; name: string; blurb: string }[] = [
@@ -41,10 +41,10 @@ export const PLOTS = {
   /** Shorter fuse while the AGI run is on. */
   warnSecondsRun: 8,
   /** Quiet time after an attack is resolved. */
-  gap: 12,
+  gap: 11,
   gapRun: 4,
   /** Chance per rival tick to announce, at full aggression. */
-  chance: 0.4,
+  chance: 0.5,
   /** Grace period at the start of a run. */
   graceSeconds: 75,
   /** Aggression against labs below the share floor. */
@@ -53,16 +53,20 @@ export const PLOTS = {
   unknownChance: 0.5,
   signatureWeight: 3,
   /** Each attack that lands makes the next one this much stronger, until the player pushes back. */
-  emboldenPerHit: 0.35,
+  emboldenPerHit: 0.8,
   emboldenMaxHits: 4,
   traceCost: 8,
-  blockInfluence: { leak: 6, sabotage: 9 },
-  strikeCost: 20,
+  /** Influence per point of damage stopped, before infPrice(). */
+  blockPerPower: { leak: 0.9, training: 0.35, run: 1.5 },
+  blockCashUnits: 7,
+  strikeCost: 16,
+  /** Attackers who are identified draw attention. */
+  knownHeat: 10,
+  /** Sabotage needs at least this much of a run left to be worth warning about. */
+  minWarnSeconds: 6,
   strikeHeat: 6,
   strikeShare: 1,
   strikeAgi: 1,
-  /** Added in full: even calm labs take this personally. */
-  falseAccusationGrudge: 60,
 };
 
 /** Grudge gained per hostile op, before the rival's own temper. */
@@ -73,10 +77,9 @@ export const TAKEOVER = {
   seconds: 20,
   launchHeat: 8,
   closeHeat: 12,
-  /** Chance per second that a rival counter-bids. */
-  counterChance: 0.14,
+  /** Chance of a first and of a second counter-bid. Decided when the clock starts. */
+  counterOdds: [0.85, 0.55],
   counterFraction: 0.35,
-  maxRounds: 2,
   /** Minimum time to answer a counter-bid. */
   answerSeconds: 9,
   refund: 0.85,
@@ -96,12 +99,12 @@ export const GENS: GenSpec[] = [
 /** TRAIN_RUNS[g] is the cost to train gen g+1 (index 0 unused). */
 export const TRAIN_RUNS: (TrainSpec | null)[] = [
   null,
-  { research: 150,  cash: 2500,  seconds: 20, lock: 0.3 },
-  { research: 700,  cash: 15000, seconds: 30, lock: 0.4 },
-  { research: 2000, cash: 50000, seconds: 40, lock: 0.5 },
+  { research: 120,  cash: 2000,  seconds: 20, lock: 0.3 },
+  { research: 550,  cash: 12000, seconds: 30, lock: 0.4 },
+  { research: 1500, cash: 40000, seconds: 40, lock: 0.5 },
 ];
 
-export const AGI_RUN = { research: 4500, cash: 110000, seconds: 60, lock: 0.7, heatPerSecond: 0.6 };
+export const AGI_RUN = { research: 3400, cash: 90000, seconds: 60, lock: 0.7, heatPerSecond: 0.6 };
 
 export const BUILDINGS: BuildingDef[] = [
   { id: 'rack',    name: 'GPU rack',        blurb: '+1 PFLOP · $0.4/s opex',                      baseCost: 60,    growth: 1.16, effect: 'ground',     amount: 1 },
@@ -113,9 +116,9 @@ export const BUILDINGS: BuildingDef[] = [
 ];
 
 export const OP_INFLUENCE_COSTS: Record<Exclude<OpKey, 'pr'>, number> = {
-  poach: 18,
-  spy: 35,
-  smear: 30,
+  poach: 20,
+  spy: 28,
+  smear: 24,
   sab: 45,
   bribe: 25,
   acq: 30,
@@ -123,8 +126,8 @@ export const OP_INFLUENCE_COSTS: Record<Exclude<OpKey, 'pr'>, number> = {
 
 export const OP_COOLDOWNS: Record<OpKey, number> = {
   pr: 6,
-  poach: 12,
-  spy: 20,
+  poach: 20,
+  spy: 25,
   smear: 18,
   sab: 15,
   bribe: 12,
@@ -147,12 +150,20 @@ export const ECON = {
   shareDemandBonus: 0.08,
   clickCash: 3,
   /** Rival AGI per rival tick: base + share × perShare, times grow and pace. */
-  rivalAgiBase: 0.15,
+  rivalAgiBase: 0.1,
   rivalAgiPerShare: 0.012,
   sabotageAgi: 7,
   /** Rivals harden: each use costs this much more influence than the last. */
-  sabotageCostGrowth: 1.1,
-  poachCostGrowth: 1.1,
+  sabotageCostGrowth: 1.17,
+  poachCostGrowth: 1.15,
+  poachResearchers: 2,
+  poachAgi: 2,
+  /** Espionage: fraction of the next training run's research, with a floor. */
+  spyFraction: 0.12,
+  spyFloor: 50,
+  smearCostGrowth: 1.15,
+  smearHeat: 25,
+  smearShare: 1.5,
   /** Rivals speed up by this fraction for every generation the player ships. */
   rivalPacePerGen: 0.1,
   /** Part of a run's value kept on a loss. */
@@ -192,19 +203,21 @@ export const ECON = {
 
 /** `defense` divides damage: above 1 is tough, below 1 is soft. */
 export const RIVAL_DEFS: {
-  name: string; color: string; trait: string; grow: number; retaliation: number; defense: number; signature: PlotKind; bio: string;
+  name: string; color: string; trait: string; retaliation: number; defense: number; signature: PlotKind; bio: string;
 }[] = [
-  { name: 'OpenMind',       color: '#9D8DF7', trait: 'vindictive',    grow: 1.3, retaliation: 1,   defense: 1,   signature: 'headhunt',
+  { name: 'OpenMind',       color: '#9D8DF7', trait: 'vindictive',    retaliation: 1,   defense: 1,   signature: 'headhunt',
     bio: 'Dropped the word open from everything except the name. Never forgets an insult.' },
-  { name: 'DeepFathom',     color: '#3FBF92', trait: 'fortified',     grow: 0.9, retaliation: 0.3, defense: 1.5, signature: 'sabotage',
+  { name: 'DeepFathom',     color: '#3FBF92', trait: 'fortified',     retaliation: 0.3, defense: 1.5, signature: 'sabotage',
     bio: 'Old money, deep basements, excellent locks. Slow to anger, and very quiet about it.' },
-  { name: 'Misanthropic',   color: '#E8744A', trait: 'sanctimonious', grow: 1.1, retaliation: 0.6, defense: 1,   signature: 'leak',
+  { name: 'Misanthropic',   color: '#E8744A', trait: 'sanctimonious', retaliation: 0.6, defense: 1,   signature: 'leak',
     bio: 'Safety first, says the brochure. The lobbying budget is larger than the safety team.' },
-  { name: 'Mistral Valley', color: '#5CA5F2', trait: 'scrappy',       grow: 1.7, retaliation: 0.2, defense: 0.8, signature: 'undercut',
+  { name: 'Mistral Valley', color: '#5CA5F2', trait: 'scrappy',       retaliation: 0.2, defense: 0.8, signature: 'undercut',
     bio: 'Small, cheap and everywhere. Gives the model away and dares you to match it.' },
 ];
 
-export const RIVAL_START_SHARES = [30, 22, 18, 12];
+/** Dealt out at random each run, separately, so the favorite is never known in advance. */
+export const RIVAL_START_SHARES = [28, 22, 18, 14];
+export const RIVAL_GROWTH = [1.6, 1.3, 1.1, 0.95];
 export const PLAYER_START_SHARE = 2;
 export const OPEN_MARKET_START = 16;
 
@@ -216,10 +229,40 @@ export const MILESTONE_INFLUENCE = 15;
 
 /** Seconds before an event auto-resolves to its last option. */
 export const EVENT_SECONDS = 15;
+/** Decisions on screen at the same time. */
+export const MAX_OPEN = 2;
+
+/** How close the leading lab is to AGI sets the mood of the whole world. */
+export const STAGES: { name: string; agi: number; eventGap: number; news: string }[] = [
+  { name: 'Hype',        agi: 0,  eventGap: 20, news: '' },
+  { name: 'Disruption',  agi: 30, eventGap: 16, news: 'DISRUPTION. Whole professions wake up to an email. The email is well written.' },
+  { name: 'Panic',       agi: 55, eventGap: 12, news: 'PANIC. Hospitals, banks and ministries are hacked daily. People buy candles and canned soup.' },
+  { name: 'Singularity', agi: 78, eventGap: 8,  news: 'SINGULARITY. Clocks disagree. Nobody can say what happens next week.' },
+];
+
+export const INCIDENT = { gap: 50, chance: 0.03, rivalOdds: 0.5, rivalAgi: 3 };
+
+export const FEUD = {
+  graceSeconds: 60, gap: 28, chance: 0.12, seconds: 14,
+  share: 3, agi: 4, attackerHeat: 10, grudge: 35,
+  price: { pile: 14, report: 10, warn: 7 },
+  pileShare: 1.2, pileHeat: 8, reportHeat: 30, truceSeconds: 75,
+};
+
+/** Rivals are raided at 100 heat too. */
+export const RIVAL_RAID = { shareLost: 0.35, agiLost: 8, heatAfter: 30 };
+
+export const TECH_COSTS = [70, 320, 1100];
+export const TECHS: { key: TechKey; name: string; blurb: string }[] = [
+  { key: 'agents',   name: 'Support agents',   blurb: 'Answer 2 prompts per second for you' },
+  { key: 'security', name: 'Red team',         blurb: 'Blocking costs 20% less, cyberattacks do 25% less' },
+  { key: 'intel',    name: 'Listening post',   blurb: 'You identify attackers more often, and see them 1s earlier' },
+  { key: 'safety',   name: 'Interpretability', blurb: 'Heat cools 0.1 per second faster' },
+];
+export const TECH = { agentClicks: 2, blockDiscount: 0.2, incidentShield: 0.25, intelKnown: 0.15, coolPerLevel: 0.1 };
 /** No events while a new founder is still finding the buttons. */
 export const EVENT_GRACE_SECONDS = 45;
 
 export const TICK_MS = 1000;
-/** Rival and event cadence, in game seconds. */
+/** Rival cadence, in game seconds. */
 export const RIVAL_TICK_SECONDS = 5;
-export const EVENT_TICK_SECONDS = 16;

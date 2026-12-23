@@ -6,6 +6,40 @@ export type PlotKind = 'undercut' | 'headhunt' | 'leak' | 'sabotage';
 
 export type PerkKey = 'fixer' | 'insider' | 'raider' | 'regulator' | 'angel' | 'autopilot' | 'dreamteam' | 'dumping';
 
+/** Upgrades paid in research. They compete with training the next model. */
+export type TechKey = 'security' | 'intel' | 'agents' | 'safety';
+
+/** What an event does. Shown on the button exactly as applied. */
+export interface Effect {
+  /** Money units, about one second of revenue each. */
+  cash?: number;
+  cashPct?: number;
+  /** Fraction of the next training run's research. */
+  research?: number;
+  inf?: number;
+  heat?: number;
+  share?: number;
+  researchers?: number;
+  shortage?: number;
+  drain?: number;
+  /** Heat for the rival closest to AGI, or for all of them. */
+  leaderHeat?: number;
+  allHeat?: number;
+}
+
+export type FeudChoice = 'pile' | 'report' | 'warn' | 'ignore';
+
+/** One rival attacking another. The player may meddle. */
+export interface Feud {
+  attacker: number;
+  victim: number;
+  kind: 'share' | 'agi';
+  power: number;
+  secondsLeft: number;
+}
+
+export type LogTone = 'bad' | 'world';
+
 /** One-time structural purchases. */
 export type StructuralKey = 'opsec' | 'capture' | 'cartel';
 
@@ -30,6 +64,12 @@ export interface Rival {
   defense: number;
   share: number;
   agi: number;
+  /** Regulator attention [0,100]. They get raided at 100, like the player. */
+  heat: number;
+  /** Seconds this rival will leave the player alone. */
+  truce: number;
+  /** Latest visible action. */
+  doing: string;
   warnedAgi50: boolean;
   warnedAgi80: boolean;
   warnedShare45: boolean;
@@ -70,11 +110,13 @@ export interface Takeover {
   /** Rival currently holding the high bid, or null when it is the player. */
   bidder: number | null;
   rounds: number;
+  /** Clock time of the next counter-bid, decided in advance, or null. */
+  counterAt: number | null;
 }
 
 export interface ActiveEvent {
-  /** Index into the EVENTS table. */
-  index: number;
+  /** Id in the EVENTS table. */
+  id: string;
   /** Seconds until the default (last) option auto-resolves. */
   secondsLeft: number;
 }
@@ -82,6 +124,7 @@ export interface ActiveEvent {
 export interface LogEntry {
   id: number;
   text: string;
+  tone?: LogTone;
 }
 
 /** How a run ended. Everything except 'loss' counts as a win. */
@@ -150,6 +193,7 @@ export interface GameState {
   prUses: number;
   sabUses: number;
   poachUses: number;
+  smearUses: number;
   /** Rivals absorbed this run; drives the antitrust premium and passive heat. */
   acquisitions: number;
 
@@ -185,6 +229,15 @@ export interface GameState {
   takeover: Takeover | null;
 
   event: ActiveEvent | null;
+  recentEvents: string[];
+  lastEventTick: number;
+  feud: Feud | null;
+  lastFeudTick: number;
+  lastIncident: string;
+  lastIncidentTick: number;
+  /** Index into STAGES. Only goes up. */
+  stage: number;
+  tech: Record<TechKey, number>;
   log: LogEntry[];
   /** Last log id used. Lives in the save so ids stay unique after a reload. */
   logId: number;

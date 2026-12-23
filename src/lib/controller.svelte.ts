@@ -7,6 +7,7 @@ import {
   buyScience,
   buyStructural,
   createGame,
+  buyTech,
   resolveEvent,
   runOp,
   sellCompany,
@@ -14,12 +15,13 @@ import {
   tick,
 } from './game/sim';
 import { ui } from './ui.svelte';
-import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey } from './game/types';
+import { resolveFeud } from './game/world';
+import type { FounderMeta, GameState, OpKey, PerkKey, StructuralKey, TechKey, FeudChoice } from './game/types';
 
 const STORAGE_KEY = 'ai-lab-mafia.founder';
 const RUN_KEY = 'ai-lab-mafia.run';
 /** Bump when GameState's shape changes so stale saves are discarded. */
-const RUN_VERSION = 4;
+const RUN_VERSION = 5;
 const RUN_SAVE_SECONDS = 5;
 
 export function loadMeta(): FounderMeta {
@@ -155,7 +157,9 @@ export class GameController {
   sellCompany = () => this.#withSettle(sellCompany);
   blockPlot = () => this.#withSettle(blockPlot);
   tracePlot = () => this.#withSettle(tracePlot);
-  strikeFirst = (suspect: number) => this.#withSettle((s) => strikeFirst(s, suspect));
+  strikeFirst = () => this.#withSettle(strikeFirst);
+  buyTech = (key: TechKey) => this.#withSettle((s) => buyTech(s, key));
+  resolveFeud = (c: FeudChoice) => this.#withSettle((s) => resolveFeud(s, c));
   raiseBid = () => this.#withSettle(raiseBid);
   walkAway = () => this.#withSettle(walkAway);
   resolveEvent = (i: number) => this.#withSettle((s) => resolveEvent(s, i));
@@ -173,6 +177,14 @@ export class GameController {
     clearRun();
     this.paused = false;
     this.state = createGame(this.meta);
+  };
+
+  /** Forget points, perks, record and nemesis, and start over as a nobody. */
+  resetProfile = (): void => {
+    const labName = this.meta.labName;
+    this.meta = { ...newMeta(), labName };
+    saveMeta(this.meta);
+    this.restart();
   };
 
   /** Name (or rename) the lab and make sure the sim is running. */

@@ -19,7 +19,7 @@ export function loadLab(): { state: L.LabState; savedAt: number } | null {
 export class LabController {
   state = $state<L.LabState>(L.newLab());
   /** What the lab made while the player was gone. */
-  awayGain = $state<{ cash: number; research: number; seconds: number } | null>(null);
+  awayGain = $state<{ cash: number; research: number; data: number; seconds: number } | null>(null);
 
   #timer: ReturnType<typeof setInterval> | undefined;
   #last = Date.now();
@@ -69,7 +69,9 @@ export class LabController {
   };
 
   answer = () => L.answer(this.state);
-  buyHardware = (i: number, n: number) => L.buyHardware(this.state, i, n);
+  buy = (shop: L.Shop, i: number, n: number) => L.buy(this.state, shop, i, n);
+  buyProgram = () => L.buyProgram(this.state);
+  decide = (choice: number) => L.decide(this.state, choice);
   buyProject = (id: string) => L.buyProject(this.state, id);
   train = () => L.trainModel(this.state);
   crunch = () => L.crunch(this.state);
