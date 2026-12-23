@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { REVENGE_POINTS } from '../game/constants';
+  import { PLOT_NAMES, REVENGE_POINTS } from '../game/constants';
   import type { GameController } from '../controller.svelte';
   import { currentTarget } from '../game/helpers';
   import { mood } from '../game/rivalry';
   import type { Rival } from '../game/types';
-  import { PLOT_NAMES } from '../opmeta';
   import { ui } from '../ui.svelte';
   import RivalIcon from './RivalIcon.svelte';
 

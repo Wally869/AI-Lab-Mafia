@@ -19,14 +19,17 @@ export interface EventOption {
   failText?: string;
 }
 
+/** Has no price, so it can happen by itself when the time runs out. */
+export type FreeOption = EventOption & { pay?: undefined };
+
 export interface GameEvent {
   id: string;
   /** World stage from which it can appear, and the last one where it still does. */
   stage: number;
   until?: number;
   title: string;
-  /** The last option is free and is what happens when the timer runs out. */
-  options: EventOption[];
+  /** The last option is the default. The type makes sure that it is free. */
+  options: [...EventOption[], FreeOption];
 }
 
 export const EVENTS: GameEvent[] = [
