@@ -9,6 +9,7 @@
   import type { StructuralKey } from '../game/types';
   import { BUILDING_SUBS, SELF_OPS, TECH_SUBS } from '../opmeta';
   import { fmt, fmtCashRate, fmtFlow } from '../ui.svelte';
+  import HeatBar from './HeatBar.svelte';
   import OpButton from './OpButton.svelte';
   import PromptButton from './PromptButton.svelte';
   import Tile from './Tile.svelte';
@@ -115,13 +116,10 @@
   <section class="panel column t-influence" aria-label="Influence">
     <header>
       <div><span>Influence</span><b class="num">{fmt(s.influence)}</b></div>
-      <p><b>+{influenceRate(s).toFixed(1)}/s</b><small>pays for moves and blocks</small></p>
+      <p><b>+{influenceRate(s).toFixed(1)}/s</b><small>pays for dirty work</small></p>
+      <div class="heat-now {s.heat >= ECON.heatRevenueThreshold ? 'high' : ''}" title="Dirty work raises heat. It cools slowly. At 100 you are raided"><span>Heat</span><b class="num">{Math.round(s.heat)}</b></div>
     </header>
-    <div class="control heat-{s.heat >= ECON.heatRevenueThreshold ? 'high' : s.heat >= ECON.heatOpexThreshold ? 'mid' : 'low'}">
-      <div class="run"><b>Your heat</b><b class="num">{Math.round(s.heat)}</b></div>
-      <div class="meter heat"><i style:width="{s.heat}%"></i><u style:left="{ECON.heatOpexThreshold}%"></u><u style:left="{ECON.heatRevenueThreshold}%"></u></div>
-      <small>{s.heat >= ECON.heatRevenueThreshold ? 'Costs +25%, revenue −25%. Raid at 100' : s.heat >= ECON.heatOpexThreshold ? `Costs +25%. At ${ECON.heatRevenueThreshold}, revenue −25%` : `Raid at 100. Costs rise at ${ECON.heatOpexThreshold}`}</small>
-    </div>
+    <div class="control"><HeatBar heat={s.heat} labels /></div>
     <div class="tiles">
       {@render building('lob')}
       <OpButton {g} op={bribe} />
