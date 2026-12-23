@@ -188,7 +188,7 @@ export function strikeFirst(s: GameState): void {
   s.share += taken;
   r.agi = Math.max(0, r.agi - PLOTS.strikeAgi);
   provoke(r, GRUDGE.perOp / 2);
-  pushLog(s, `STRUCK FIRST: ${r.name}'s plan leaks before it starts. +${taken.toFixed(1)}% share, their AGI slips ${PLOTS.strikeAgi}%.`);
+  pushLog(s, `STRUCK FIRST: ${r.name}'s plan leaks before it starts. +${taken.toFixed(1)}% share, their AGI progress slips ${PLOTS.strikeAgi}%.`);
   closePlot(s);
 }
 

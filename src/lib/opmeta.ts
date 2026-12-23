@@ -17,10 +17,10 @@ export interface OpMeta {
 
 /** Ops aimed at the selected rival. */
 export const RIVAL_OPS: OpMeta[] = [
-  { key: 'poach', name: 'Poach team', sub: () => `+${ECON.poachResearchers} staff, their AGI −${ECON.poachAgi}%`, full: `You get ${ECON.poachResearchers} researchers, for $${ECON.poachResearchers * ECON.researcherSalary}/s in salaries`, heat: 6 },
+  { key: 'poach', name: 'Poach team', sub: () => `+${ECON.poachResearchers} staff, their AGI −${ECON.poachAgi}%`, full: `You get ${ECON.poachResearchers} researchers, for $${ECON.poachResearchers * ECON.researcherSalary}/s in salaries. Their AGI progress drops ${ECON.poachAgi}%`, heat: 6 },
   { key: 'smear', name: 'Smear', sub: (_, r) => `Their heat +${Math.round(ECON.smearHeat / (r?.defense ?? 1))}`, full: 'At 100 heat they are raided and lose share and AGI progress', heat: 8 },
   { key: 'spy', name: 'Espionage', sub: (s) => `Steal ${spyGain(s)} research`, heat: 10 },
-  { key: 'sab', name: 'Sabotage', sub: () => `Their AGI −${ECON.sabotageAgi}%`, heat: 15 },
+  { key: 'sab', name: 'Sabotage', sub: () => `Their AGI progress −${ECON.sabotageAgi}%`, heat: 15 },
   { key: 'acq', name: 'Hostile bid', sub: () => 'Take half their share', full: 'Takes 20 seconds. You get half their share and 10% more income. Other rivals can outbid you', heat: 20 },
 ];
 
@@ -48,7 +48,7 @@ export const TECH_SUBS: Record<TechKey, string> = {
 
 /** Why an op cannot run on this rival, or null when only the price is missing. */
 export function opBlocker(s: GameState, key: OpKey, r: Rival): string | null {
-  if (key === 'sab' && r.agi < 8) return 'Needs their AGI at 8%';
+  if (key === 'sab' && r.agi < 8) return 'They have no AGI progress yet';
   if (key === 'acq') {
     if (s.takeover) return 'A bid is running';
     if (s.share < ECON.acqShareGate) return `Needs ${ECON.acqShareGate}% share`;

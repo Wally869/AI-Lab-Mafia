@@ -16,7 +16,7 @@ export function advice(s: GameState): Advice {
   if (s.heat >= 60) return { title: 'The regulators are close', text: 'Bribe someone, publish a paper, or research Interpretability.' };
   if (s.agiProgress !== null) return { title: 'The final run', text: 'Hold on. Block sabotage and keep heat under 100.' };
   const lead = aliveRivals(s).reduce((a, b) => (b.agi > a.agi ? b : a), s.rivals[0]);
-  if (lead.agi >= 65) return { title: `${lead.name} is at ${Math.floor(lead.agi)}% AGI`, text: 'Sabotage them, or you lose at 100%.' };
+  if (lead.agi >= 65) return { title: `${lead.name} is at ${Math.floor(lead.agi)}% AGI progress`, text: 'Sabotage them, or you lose at 100%.' };
   const spec = s.gen < 4 ? TRAIN_RUNS[s.gen]! : AGI_RUN;
   const ready = s.research >= spec.research && s.cash >= spec.cash;
   if (ready && !s.training) {

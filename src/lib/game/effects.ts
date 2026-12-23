@@ -62,7 +62,7 @@ export function addRivalHeat(s: GameState, r: Rival, amount: number): void {
   r.agi = Math.max(0, r.agi - RIVAL_RAID.agiLost);
   r.heat = RIVAL_RAID.heatAfter;
   r.doing = 'Being raided';
-  pushLog(s, `RAID at ${r.name}. Agents carry out servers and one confused intern. They lose ${lost.toFixed(1)}% share and ${RIVAL_RAID.agiLost}% AGI.`, 'world');
+  pushLog(s, `RAID at ${r.name}. Agents carry out servers and one confused intern. They lose ${lost.toFixed(1)}% share and ${RIVAL_RAID.agiLost}% AGI progress.`, 'world');
 }
 
 /** Win share from the open market first, then from rivals. Lose it to rivals. */
