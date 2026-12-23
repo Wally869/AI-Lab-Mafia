@@ -287,6 +287,8 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .sit-actions { flex: 1; display: flex; gap: 6px; margin-top: 7px; }
 .act { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 5px 12px; border-radius: 8px; background: var(--s0); font-size: 12px; }
 .act small { color: var(--mut); line-height: 1.35; }
+/* What happens when the time runs out. */
+.default { flex: none; align-self: flex-start; padding: 0 6px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: 10px; font-weight: 700; line-height: 16px; }
 .act.good { background: var(--green); color: #08110c; }
 .act.hit { background: var(--red); color: #160403; }
 .act.good small, .act.hit small { color: inherit; }
@@ -399,6 +401,8 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   .bar small { font-size: 10px; }
   .situation.extra { display: none; }
   .sit-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .act b { gap: 4px; }
+  .default { padding: 0 4px; font-size: 9px; }
   .mafia .bottom { position: sticky; bottom: 0; margin-top: auto; background: var(--bg); z-index: 5; }
   .mafia .tab { flex: 1; font-size: 12px; text-transform: capitalize; }
   .tab { min-height: 42px; position: relative; border-radius: var(--rad); background: var(--s1); color: var(--mut); text-align: center; }
@@ -407,6 +411,8 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 @media (min-width: 900px) {
   .app .on-narrow { display: none; }
   .situations.two { grid-template-columns: 1fr 1fr; }
+  /* Keeps the room of the second line, so buttons in both cards start level. */
+  .situation h2 + .sit-actions { padding-top: 20.4px; }
   .situations { min-height: 152px; }
   .lab { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
